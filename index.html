@@ -190,7 +190,7 @@ body.splash-on{overflow:hidden}
     <div class="picked" id="qPicked"></div>
     <div class="qlist" id="qList" role="listbox" aria-label="הצעות פתוחות"></div>
     <p class="small" id="qInfo" style="margin:6px 0 0"></p>
-    <label for="fQuote">מספר הצעת המחיר (מורנינג)</label>
+    <label for="fQuote">מספר הזמנה (= מספר הצעת המחיר במורנינג)</label>
     <input type="number" id="fQuote" inputmode="numeric" placeholder="למשל 1050">
     <label for="fStreet">כתובת (רחוב ומספר)</label>
     <input type="text" id="fStreet" placeholder="דודו דותן 2" autocomplete="off">
@@ -221,6 +221,15 @@ body.splash-on{overflow:hidden}
     <div class="btns">
       <button type="button" class="btn" id="btnAdd">+ הוסף פריט</button>
     </div>
+    <details class="sup" style="margin-top:14px" id="stripBox">
+      <summary>פס השלמה (שורת "בנוסף" בהזמנה)</summary>
+      <p class="hint" style="margin-top:8px">יופיע כשורת טקסט מתחת לשרטוט, למשל: בנוסף: פס 750*2,000 מ"מ, עובי 3 מ"מ. השאר ריק אם אין פס.</p>
+      <div class="row3">
+        <div><label for="stW">רוחב</label><input type="number" inputmode="decimal" id="stW" min="0"></div>
+        <div><label for="stL">אורך</label><input type="number" inputmode="decimal" id="stL" min="0"></div>
+        <div><label for="stT">עובי</label><input type="number" inputmode="decimal" id="stT" min="0"></div>
+      </div>
+    </details>
   </section>
 
   <!-- 4. Preview + PDF -->
@@ -278,7 +287,7 @@ const newItem = (shape) => shape === 'plate'
   ? { shape:'trap', bottom:'', leftHeight:'', rightHeight:'', thickness:4, qty:1 }
   : { shape:'rect', length:'', height:'', thickness:4, qty:1 };
 
-let state = { quote:'', street:'', city:'', delivery:'', items:[newItem('rect')], supplier:{...DEFAULT_SUPPLIER}, lastQuote:'' };
+let state = { quote:'', street:'', city:'', delivery:'', items:[newItem('rect')], supplier:{...DEFAULT_SUPPLIER}, lastQuote:'', strip:{w:'',l:'',t:3} };
 let photo = null;      // File (jpeg) of the handwritten note
 let pdfFile = null;    // last generated PDF
 
@@ -538,6 +547,8 @@ function docHTML(s){
   const draw = d.h
     ? `<div style="width:${width}px">${d.svg}</div>`
     : `<p style="font-size:14px;color:#888;margin:30px 0">(השרטוט יופיע לאחר הזנת מידות)</p>`;
+  const st = s.strip || {};
+  const stripHTML = (num(st.w)>0 && num(st.l)>0) ? `<div style="margin-top:14px;font-size:17px;font-weight:700;direction:rtl;text-align:right">בנוסף: פס <span dir="ltr">${fmtN(num(st.w))}*${fmtN(num(st.l))}</span> מ"מ${num(st.t)>0 ? `, עובי ${fmtN(num(st.t))} מ"מ` : ''}</div>` : '';
   const street = esc(s.street) || '—', city = esc(s.city) || '—';
   return `
   <div class="pg-band"></div>
@@ -545,13 +556,13 @@ function docHTML(s){
   <div class="pg-white"></div>
   <div class="pg-date" dir="ltr">${todayStr()}</div>
   <h1 class="pg-title">הזמנת רכש</h1>
-  <div class="pg-sub">הצעת מחיר מס ${esc(s.quote)||'—'}</div>
+  <div class="pg-sub">הזמנה מס ${esc(s.quote)||'—'}</div>
   <div class="pg-ln" style="top:245px">${esc(sup.name)}</div>
   <div class="pg-ln" style="top:271px">${esc(sup.addr)}</div>
   <div class="pg-ln" style="top:297px">טלפון: <span dir="ltr">${esc(sup.phone)}</span></div>
   <div class="pg-ln" style="top:345px">${esc(sup.greet)} שלום</div>
   <div class="pg-ln" style="top:375px">מבקש להזמין את החומר ע"פ השרטוט מצורף .</div>
-  <div class="pg-flow">${draw}
+  <div class="pg-flow">${draw}${stripHTML}
     <div class="pg-sign">בברכה<br>${esc(sup.sign)}</div>
   </div>
   <img class="pg-logo" src="logo.png" alt="">
@@ -656,7 +667,13 @@ const bind = (sel, get, set) => {
   const el = $(sel); el.value = get();
   el.addEventListener('input', () => { set(el.value); save(); schedulePreview(); });
 };
+function bindStrip(){
+  const m={stW:'w',stL:'l',stT:'t'};
+  Object.keys(m).forEach(id => { const el=$('#'+id); el.value = (state.strip||{})[m[id]] ?? ''; el.addEventListener('input', () => { state.strip = state.strip||{w:'',l:'',t:3}; state.strip[m[id]] = el.value; save(); schedulePreview(); }); });
+  if(num((state.strip||{}).w)>0) $('#stripBox').open = true;
+}
 function bindAll(){
+  bindStrip();
   bind('#fQuote', () => state.quote, v => state.quote = v);
   bind('#fStreet', () => state.street, v => state.street = v);
   bind('#fCity', () => state.city, v => state.city = v);
@@ -668,6 +685,7 @@ function bindAll(){
   bind('#sSign', () => state.supplier.sign, v => state.supplier.sign = v);
 }
 function syncInputs(){
+  { const st=state.strip||{}; $('#stW').value=st.w??''; $('#stL').value=st.l??''; $('#stT').value=st.t??''; }
   $('#fQuote').value = state.quote; $('#fStreet').value = state.street; $('#fCity').value = state.city; $('#fDate').value = state.delivery;
 }
 
@@ -687,8 +705,10 @@ const PROMPT = [
   '    { "shape": "trap", "bottom": 0, "leftHeight": 0, "rightHeight": 0, "thickness": 0, "qty": 1 },',
   '    { "shape": "prof", "base": 0, "slope": 0, "flange": 0, "length": 0, "thickness": 0, "qty": 1 },',
   '    { "shape": "plate", "width": 0, "height": 0, "thickness": 0, "qty": 1, "notches": [ { "pos": "tr", "w": 0, "d": 0 }, { "pos": "bottom", "off": 0, "w": 0, "d": 0 } ] }',
-  '  ]',
+  '  ],',
+  '  "strip": { "width": 0, "length": 0, "thickness": 0 }',
   '}',
+  'ה-strip הוא פס השלמה שכתוב בטקסט (למשל "פס 750*2,000 עובי 3"). אם אין פס, השאר את השדות ריקים או 0.',
   'חשוב: אל תשאל שאלות ואל תעצור. החזר תמיד JSON מלא. אם לא סומנה זווית בפרופיל - הנח 45°. אם לא כתוב חומר או אם המידות פנימיות/חיצוניות - התעלם מכך, הם לא נדרשים.',
   'אם משהו בכתב היד לא ברור, כתוב זאת בשורה נפרדת מחוץ ל-JSON.'
 ].join('\n');
@@ -767,6 +787,7 @@ function applyJSON(text){
   if(j.city!==undefined) state.city = String(j.city);
   const dt = parseDate(j.deliveryDate); if(dt) state.delivery = dt;
   if(items.length) state.items = items;
+  if(j.strip && typeof j.strip==='object'){ state.strip = {w:j.strip.width ?? j.strip.w ?? '', l:j.strip.length ?? j.strip.l ?? '', t:j.strip.thickness ?? j.strip.t ?? 3}; }
   syncInputs(); renderItems(); save(); renderPreview(); showPicked(); renderQuotes();
   return items.length;
 }
@@ -908,6 +929,7 @@ function hAdd(file){
   const e = { id: ts, ts, quote: String(state.quote), street: state.street, city: state.city, delivery: state.delivery,
     supplier: state.supplier.name, supplierPhone: state.supplier.phone, supplierAddr: state.supplier.addr,
     items: state.items.filter(itemValid).map(itemSummary), file: file.name, snap: JSON.parse(JSON.stringify(state)) };
+  if(num((state.strip||{}).w)>0 && num(state.strip.l)>0) e.items.push(`פס ${fmtN(num(state.strip.w))}*${fmtN(num(state.strip.l))}${num(state.strip.t)>0?' · עובי '+fmtN(num(state.strip.t)):''}`);
   HIST.unshift(e); hSave(); curHist = e.id; renderHist();
 }
 function hMark(kind){
@@ -921,7 +943,7 @@ function renderHist(){
   $('#hInfo').textContent = HIST.length ? `${HIST.length} הזמנות נשמרו בטלפון הזה.` : 'עוד לא הופקו הזמנות. אחרי הפקת PDF היא תופיע כאן.';
   host.innerHTML = rows.map(h => {
     const status = h.sentAt ? `<span class="hs sent">שותף ${esc(fmtDT(h.sentAt))}</span>` : h.savedAt ? `<span class="hs">הורד ${esc(fmtDT(h.savedAt))}</span>` : `<span class="hs">הופק, לא נשלח</span>`;
-    return `<div class="hrow"><b>הצעה ${esc(h.quote)} · ${esc(h.street)}${h.city?', '+esc(h.city):''}</b>
+    return `<div class="hrow"><b>הזמנה ${esc(h.quote)} · ${esc(h.street)}${h.city?', '+esc(h.city):''}</b>
       <div class="hm">נשלח אל: ${esc(h.supplier||'—')}${h.supplierPhone?' · <span dir="ltr">'+esc(h.supplierPhone)+'</span>':''}</div>
       <div class="hm">הופק ${esc(fmtDT(h.ts))} · מועד אספקה ${esc(fmtDate(h.delivery)||'—')}</div>
       <div class="hm">${(h.items||[]).map(esc).join('<br>')}</div>
@@ -962,7 +984,7 @@ $('#btnCsv').addEventListener('click', () => {
 /* ---------- new order ---------- */
 $('#btnNew').addEventListener('click', () => {
   if(!confirm('להתחיל הזמנה חדשה? הנתונים הנוכחיים יימחקו (פרטי הספק יישמרו).')) return;
-  state = { quote: '', street:'', city:'', delivery:'', items:[newItem('rect')], supplier: state.supplier, lastQuote: state.lastQuote };
+  state = { quote: '', street:'', city:'', delivery:'', items:[newItem('rect')], supplier: state.supplier, lastQuote: state.lastQuote, strip:{w:'',l:'',t:3} };
   photo = null; pdfFile = null; $('#shot').classList.remove('show'); $('#pasteBox').value=''; $('#pdfActions').style.display='none'; $('#driveHint').style.display='none';
   hideMsg($('#msgCam')); hideMsg($('#msgPdf'));
   syncInputs(); renderItems(); save(); renderPreview(); $('#qSearch').value=''; renderQuotes(); showPicked(); window.scrollTo({top:0,behavior:'smooth'});
