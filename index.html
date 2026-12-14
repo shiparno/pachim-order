@@ -64,7 +64,7 @@ textarea{min-height:96px;resize:vertical;font-family:ui-monospace,Menlo,Consolas
 .msg.err{background:#fdecec;color:#8a1c1c;border:1px solid #f3c4c4}
 .msg.ok{background:var(--green-l);color:var(--green-d);border:1px solid #bfe2c9}
 .msg.info{background:#eef4fb;color:#1f3d63;border:1px solid #cfe0f2}
-.seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid #cfd8d3;border-radius:12px;overflow:hidden}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1.5px solid #cfd8d3;border-radius:12px;overflow:hidden}
 .seg button{border:0;background:#fff;min-height:44px;font-weight:600;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--green);color:#fff}
 .item{border:1.5px solid var(--line);border-radius:16px;padding:12px;margin-top:12px;background:#fafcfb}
@@ -219,7 +219,9 @@ const DEFAULT_SUPPLIER = {
   greet: 'עופר',
   sign: 'סינאי חיים'
 };
-const newItem = (shape) => shape === 'trap'
+const newItem = (shape) => shape === 'prof'
+  ? { shape:'prof', base:'', slope:'', flange:'', length:'', thickness:3, qty:1 }
+  : shape === 'trap'
   ? { shape:'trap', bottom:'', leftHeight:'', rightHeight:'', thickness:4, qty:1 }
   : { shape:'rect', length:'', height:'', thickness:4, qty:1 };
 
@@ -259,6 +261,7 @@ function load(){
 
 /* ---------- validation ---------- */
 function itemValid(it){
+  if(it.shape==='prof') return num(it.base)>0 && num(it.flange)>0 && num(it.length)>0;
   if(it.shape==='trap') return num(it.bottom)>0 && num(it.leftHeight)>0 && num(it.rightHeight)>0;
   return num(it.length)>0 && num(it.height)>0;
 }
@@ -274,7 +277,7 @@ function drawing(items){
   const rows = []; let pend = null;
   valid.forEach((it, i) => {
     it._n = i+1;
-    const full = it.shape!=='trap' && num(it.length)/num(it.height) >= 5;
+    const full = it.shape==='prof' || (it.shape==='rect' && num(it.length)/num(it.height) >= 5);
     if(full){ if(pend){ rows.push([pend]); pend=null; } rows.push([it,'full']); }
     else if(pend){ rows.push([pend,it]); pend=null; }
     else pend = it;
@@ -282,10 +285,16 @@ function drawing(items){
   if(pend) rows.push([pend]);
 
   const geom = (it, cellW) => {
-    const lines = num(it.qty)>1 ? 2 : 1;
-    const headerH = lines===2 ? 104 : 60;
+    const lines = (num(it.qty)>1 ? 1 : 0) + (it.shape==='prof' ? 1 : 0);
+    const headerH = 60 + lines*44;
     let g = {headerH};
-    if(it.shape==='trap'){
+    if(it.shape==='prof'){
+      const padL=130, padR=130, padT=24, padB=84, aw=cellW-padL-padR, ah=230;
+      const b=num(it.base), sl=num(it.slope), f=num(it.flange), dd=sl/Math.SQRT2;
+      const Wp=b+2*dd, Hp=f+dd;
+      const s=Math.min(aw/Wp, ah/Hp, 0.7);
+      Object.assign(g,{padL,padR,padT,padB,aw,s,sw:Wp*s,sh:Hp*s});
+    } else if(it.shape==='trap'){
       const padL=108, padR=150, padT=24, padB=84;
       const aw = cellW-padL-padR, ah = 300;
       const b=num(it.bottom), l=num(it.leftHeight), r=num(it.rightHeight);
@@ -325,10 +334,27 @@ function drawing(items){
       // header
       out += `<text x="${cR}" y="${y+42}" class="t" font-size="${HD}" direction="rtl" text-anchor="start"><tspan font-weight="700">פריט ${it._n}</tspan>`+
              (num(it.thickness)>0 ? `<tspan fill="${col.dim}"> · </tspan><tspan>עובי ${fmtN(num(it.thickness))} ${esc(MM)}</tspan>` : '')+`</text>`;
-      if(num(it.qty)>1) out += `<text x="${cR}" y="${y+90}" class="t" font-size="36" font-weight="700" direction="rtl" text-anchor="start">כמות: ${fmtN(num(it.qty))} יח'</text>`;
+      let hy = 42;
+      if(it.shape==='prof'){ hy += 44; out += `<text x="${cR}" y="${y+hy}" class="t" font-size="36" font-weight="700" direction="rtl" text-anchor="start">אורך L = ${fmtN(num(it.length))} ${esc(MM)}</text>`; }
+      if(num(it.qty)>1) out += `<text x="${cR}" y="${y+hy+48}" class="t" font-size="36" font-weight="700" direction="rtl" text-anchor="start">כמות: ${fmtN(num(it.qty))} יח'</text>`;
       const x0 = cL + g.padL + (g.aw - g.sw)/2;
       const top = y + g.headerH + g.padT;
-      if(it.shape==='trap'){
+      if(it.shape==='prof'){
+        const b=num(it.base), sl=num(it.slope), f=num(it.flange), sc=g.s, dd=sl/Math.SQRT2*sc, fh=f*sc, bw=b*sc;
+        const yb = top + g.sh, yf = yb - dd;                // yb = bottom web line, yf = flange bottom
+        const xl=x0, xa=x0+dd, xb=x0+dd+bw, xr=x0+2*dd+bw;
+        out += `<polyline points="${xl},${yf-fh} ${xl},${yf} ${xa},${yb} ${xb},${yb} ${xr},${yf} ${xr},${yf-fh}" fill="none" class="pf"/>`;
+        // flange dims (both sides)
+        out += E(xl,yf-fh,xl-34,yf-fh)+E(xl,yf,xl-34,yf)+dimV(xl-22,yf-fh,yf,`${fmtN(f)} ${MM}`,-1);
+        out += E(xr,yf-fh,xr+34,yf-fh)+E(xr,yf,xr+34,yf)+dimV(xr+22,yf-fh,yf,`${fmtN(f)} ${MM}`,1);
+        // slope labels along the 45 degree segments (outside)
+        if(sl>0){
+          const mx=(xl+xa)/2, my=(yf+yb)/2, off=40, k=0.707, nx=(xb+xr)/2;
+          out += `<text transform="translate(${mx+off*k},${my-off*k}) rotate(45)" class="t" text-anchor="middle" font-size="28" direction="rtl">${fmtN(sl)} ${esc(MM)}</text>`;
+          out += `<text transform="translate(${nx-off*k},${my-off*k}) rotate(-45)" class="t" text-anchor="middle" font-size="28" direction="rtl">${fmtN(sl)} ${esc(MM)}</text>`;
+        }
+        out += E(xa,yb,xa,yb+30)+E(xb,yb,xb,yb+30)+dimH(xa,xb,yb+20,`${fmtN(b)} ${MM}`,true);
+      } else if(it.shape==='trap'){
         const b=num(it.bottom), l=num(it.leftHeight), r=num(it.rightHeight), s=g.s;
         const yb = top + g.sh, hl=l*s, hr=r*s;
         out += `<polygon points="${x0},${yb} ${x0+g.sw},${yb} ${x0+g.sw},${yb-hr} ${x0},${yb-hl}" class="sh"/>`;
@@ -348,7 +374,7 @@ function drawing(items){
   out += `<text x="30" y="${H-8}" class="t" font-size="24" direction="rtl" fill="${col.dim}" text-anchor="end">השרטוט להמחשה בלבד, אינו בקנה מידה</text>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`+
     `<defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="${col.dim}"/></marker></defs>`+
-    `<style>.t{font-family:Arial,"Liberation Sans","Noto Sans Hebrew",Tahoma,sans-serif;fill:${col.ink}}.d{stroke:${col.dim};stroke-width:2}.e{stroke:${col.dim};stroke-width:1.5}.sh{fill:${col.fill};stroke:${col.line};stroke-width:6;stroke-linejoin:miter}</style>`+
+    `<style>.t{font-family:Arial,"Liberation Sans","Noto Sans Hebrew",Tahoma,sans-serif;fill:${col.ink}}.d{stroke:${col.dim};stroke-width:2}.e{stroke:${col.dim};stroke-width:1.5}.pf{stroke:${col.line};stroke-width:7;stroke-linejoin:miter;stroke-linecap:butt}.sh{fill:${col.fill};stroke:${col.line};stroke-width:6;stroke-linejoin:miter}</style>`+
     out + `</svg>`;
   return {svg, w:W, h:H};
 }
@@ -419,14 +445,17 @@ function field(id, label, val, extra){
 function renderItems(){
   const host = $('#items');
   host.innerHTML = state.items.map((it, i) => {
-    const dims = it.shape==='trap'
+    const dims = it.shape==='prof'
+      ? `<div class="row3">${field(`i${i}pb`,'בסיס תחתון',it.base,`data-i="${i}" data-k="base"`)}${field(`i${i}ps`,'שיפוע 45°',it.slope,`data-i="${i}" data-k="slope"`)}${field(`i${i}pf`,'דופן',it.flange,`data-i="${i}" data-k="flange"`)}</div><div class="row">${field(`i${i}pL`,'אורך L',it.length,`data-i="${i}" data-k="length"`)}<div></div></div>`
+      : it.shape==='trap'
       ? `<div class="row3">${field(`i${i}b`,'רוחב תחתון',it.bottom,`data-i="${i}" data-k="bottom"`)}${field(`i${i}l`,'גובה שמאל',it.leftHeight,`data-i="${i}" data-k="leftHeight"`)}${field(`i${i}r`,'גובה ימין',it.rightHeight,`data-i="${i}" data-k="rightHeight"`)}</div>`
       : `<div class="row">${field(`i${i}L`,'אורך',it.length,`data-i="${i}" data-k="length"`)}${field(`i${i}H`,'גובה',it.height,`data-i="${i}" data-k="height"`)}</div>`;
     return `<div class="item" data-card="${i}">
       <div class="item-h"><b>פריט ${i+1}</b>${state.items.length>1?`<button type="button" class="btn danger sm" data-del="${i}">הסר</button>`:''}</div>
       <div class="seg" role="group" aria-label="צורה">
-        <button type="button" data-shape="${i}:rect" aria-pressed="${it.shape!=='trap'}">מלבן</button>
+        <button type="button" data-shape="${i}:rect" aria-pressed="${it.shape==='rect'}">מלבן</button>
         <button type="button" data-shape="${i}:trap" aria-pressed="${it.shape==='trap'}">טרפז</button>
+        <button type="button" data-shape="${i}:prof" aria-pressed="${it.shape==='prof'}">פרופיל כפוף</button>
       </div>
       ${dims}
       <div class="row">${field(`i${i}t`,'עובי',it.thickness,`data-i="${i}" data-k="thickness"`)}${field(`i${i}q`,'כמות (יח\')',it.qty,`data-i="${i}" data-k="qty"`)}</div>
@@ -482,7 +511,8 @@ function syncInputs(){
 /* ---------- camera + Claude ---------- */
 const PROMPT = [
   'זה פתק כתוב ביד של הזמנת פחים. קרא ממנו את הפרטים והחזר רק בלוק JSON בפורמט הבא',
-  '(כל המידות במ"מ, תאריך בפורמט YYYY-MM-DD, "rect" = מלבן, "trap" = טרפז):',
+  '(כל המידות במ"מ, תאריך בפורמט YYYY-MM-DD, "rect" = מלבן, "trap" = טרפז,',
+  '"prof" = פרופיל כפוף בצורת ארגז פתוח: base = בסיס תחתון, slope = אורך כל קטע אלכסוני 45°, flange = גובה כל דופן אנכית, length = אורך L):',
   '{',
   '  "deliveryDate": "",',
   '  "quoteNumber": "",',
@@ -490,9 +520,11 @@ const PROMPT = [
   '  "city": "",',
   '  "items": [',
   '    { "shape": "rect", "length": 0, "height": 0, "thickness": 0, "qty": 1 },',
-  '    { "shape": "trap", "bottom": 0, "leftHeight": 0, "rightHeight": 0, "thickness": 0, "qty": 1 }',
+  '    { "shape": "trap", "bottom": 0, "leftHeight": 0, "rightHeight": 0, "thickness": 0, "qty": 1 },',
+  '    { "shape": "prof", "base": 0, "slope": 0, "flange": 0, "length": 0, "thickness": 0, "qty": 1 }',
   '  ]',
   '}',
+  'חשוב: אל תשאל שאלות ואל תעצור. החזר תמיד JSON מלא. אם לא סומנה זווית בפרופיל - הנח 45°. אם לא כתוב חומר או אם המידות פנימיות/חיצוניות - התעלם מכך, הם לא נדרשים.',
   'אם משהו בכתב היד לא ברור, כתוב זאת בשורה נפרדת מחוץ ל-JSON.'
 ].join('\n');
 
@@ -549,7 +581,7 @@ $('#btnSend').addEventListener('click', async () => {
   showMsg($('#msgCam'), 'השיתוף ישירות לא נתמך במכשיר הזה. התמונה נשמרה, וההנחיה הועתקה. פתח את Claude, צרף את התמונה והדבק את ההנחיה.', 'info');
 });
 
-function normShape(v){ return /trap|טרפז/i.test(String(v||'')) ? 'trap' : 'rect'; }
+function normShape(v){ v=String(v||''); return /prof|פרופיל|כפוף/i.test(v) ? 'prof' : /trap|טרפז/i.test(v) ? 'trap' : 'rect'; }
 function applyJSON(text){
   text = String(text||'').replace(/```(?:json)?/gi,'');
   const a = text.indexOf('{'), b = text.lastIndexOf('}');
@@ -559,7 +591,8 @@ function applyJSON(text){
     const shape = normShape(x.shape);
     const it = newItem(shape);
     it.thickness = x.thickness ?? 4; it.qty = x.qty ?? 1;
-    if(shape==='trap'){ it.bottom = x.bottom ?? x.width ?? ''; it.leftHeight = x.leftHeight ?? ''; it.rightHeight = x.rightHeight ?? ''; }
+    if(shape==='prof'){ it.base = x.base ?? x.bottom ?? ''; it.slope = x.slope ?? x.chamfer ?? ''; it.flange = x.flange ?? x.wall ?? ''; it.length = x.length ?? x.L ?? ''; if(x.thickness===undefined) it.thickness = 3; }
+    else if(shape==='trap'){ it.bottom = x.bottom ?? x.width ?? ''; it.leftHeight = x.leftHeight ?? ''; it.rightHeight = x.rightHeight ?? ''; }
     else { it.length = x.length ?? x.width ?? ''; it.height = x.height ?? ''; }
     return it;
   });
