@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>הזמנת פחים</title>
+<meta name="description" content="הפקת הזמנת פחים עם שרטוט ומידות וייצוא ל-PDF">
+<meta name="theme-color" content="#14532d">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="הזמנת פחים">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{
+  --green:#1e8e3e; --green-d:#14532d; --green-l:#e8f5ec;
+  --navy:#1f2937; --muted:#6b7280; --line:#dfe6e2; --bg:#f2f5f3; --card:#fff;
+  --red:#d00000; --blue:#5f8fc4;
+  --font:"Segoe UI",Tahoma,"Noto Sans Hebrew","Heebo",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--navy);font-family:var(--font);font-size:16px;line-height:1.45;
+  padding-bottom:env(safe-area-inset-bottom)}
+button,input,select,textarea{font:inherit;color:inherit}
+
+/* ---------- App chrome ---------- */
+.top{position:sticky;top:0;z-index:5;background:var(--green-d);color:#fff;
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:12px;
+  box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.top img{width:44px;height:44px;border-radius:50%;background:#fff;padding:2px;object-fit:contain}
+.top h1{margin:0;font-size:19px;font-weight:700;flex:1}
+.top button{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:10px;
+  padding:7px 12px;font-size:14px}
+main{max-width:640px;margin:0 auto;padding:14px 14px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px;
+  box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.card>h2{margin:0 0 4px;font-size:18px;display:flex;align-items:center;gap:8px}
+.card>h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;
+  background:var(--green);color:#fff;font-size:14px;font-weight:700}
+.hint{margin:0 0 12px;color:var(--muted);font-size:14px}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 5px}
+input[type=text],input[type=number],input[type=date],select,textarea{
+  width:100%;min-height:48px;border:1.5px solid #cfd8d3;border-radius:12px;background:#fff;padding:10px 12px;
+  appearance:none;-webkit-appearance:none}
+input:focus,select:focus,textarea:focus{outline:3px solid #b7e1c4;border-color:var(--green)}
+textarea{min-height:96px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;direction:ltr;text-align:left}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 18px;border-radius:14px;
+  border:1.5px solid var(--green);background:#fff;color:var(--green-d);font-weight:700;font-size:16px;cursor:pointer;text-decoration:none}
+.btn.primary{background:var(--green);color:#fff}
+.btn.big{width:100%;min-height:56px;font-size:18px}
+.btn.danger{border-color:#e5b3b3;color:#a32020}
+.btn.sm{min-height:40px;padding:0 12px;font-size:14px;border-radius:10px}
+.btn:disabled{opacity:.55}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.btns>.btn{flex:1 1 140px}
+.msg{margin-top:12px;padding:10px 12px;border-radius:12px;font-size:14px;display:none;white-space:pre-line}
+.msg.show{display:block}
+.msg.err{background:#fdecec;color:#8a1c1c;border:1px solid #f3c4c4}
+.msg.ok{background:var(--green-l);color:var(--green-d);border:1px solid #bfe2c9}
+.msg.info{background:#eef4fb;color:#1f3d63;border:1px solid #cfe0f2}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid #cfd8d3;border-radius:12px;overflow:hidden}
+.seg button{border:0;background:#fff;min-height:44px;font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--green);color:#fff}
+.item{border:1.5px solid var(--line);border-radius:16px;padding:12px;margin-top:12px;background:#fafcfb}
+.item-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.item-h b{font-size:16px}
+details.sup summary{cursor:pointer;font-weight:700;padding:6px 0}
+.preview-wrap{background:#dfe5e1;border-radius:14px;padding:8px;overflow:hidden}
+.preview-box{position:relative;direction:ltr;margin:0 auto}
+.preview-box .scaler{transform-origin:top left;position:absolute;left:0;top:0}
+.shot{display:none;margin-top:12px}
+.shot.show{display:block}
+.shot img{width:100%;max-height:260px;object-fit:contain;border-radius:12px;border:1px solid var(--line);background:#000}
+.small{font-size:13px;color:var(--muted)}
+.qlist{max-height:264px;overflow:auto;border:1.5px solid var(--line);border-radius:12px;margin-top:8px;background:#fff;-webkit-overflow-scrolling:touch}
+.qrow{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 12px;border:0;border-bottom:1px solid #eef2ef;background:#fff;text-align:right;cursor:pointer}
+.qrow:last-child{border-bottom:0}
+.qrow:active,.qrow.sel{background:var(--green-l)}
+.qrow .qn{min-width:52px;font-weight:700;color:var(--green-d)}
+.qrow .qa{flex:1}
+.qrow .qd{color:var(--muted);font-size:13px}
+.qempty{padding:14px;color:var(--muted);font-size:14px}
+.picked{margin-top:8px;padding:8px 12px;border-radius:12px;background:var(--green-l);color:var(--green-d);font-weight:600;display:none}
+.picked.show{display:block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- The A4 order document (794 x 1123 px) ---------- */
+.page{position:relative;width:794px;height:1123px;background:#fff;overflow:hidden;direction:rtl;text-align:right;color:#111;
+  font-family:Tahoma,"Segoe UI","Noto Sans Hebrew",Arial,sans-serif}
+.page *{box-sizing:border-box}
+.pg-band{position:absolute;left:17px;top:27px;width:761px;height:104px;background:#ECEAEA;border-radius:29px 8px 0 0}
+.pg-side{position:absolute;left:502px;top:100px;width:276px;height:996px;background:#ECEAEA;border-radius:0 0 28px 40px}
+.pg-white{position:absolute;left:17px;top:61px;width:485px;height:1062px;background:#fff;border-radius:0 67px 0 0}
+.pg-date{position:absolute;left:56px;top:90px;font-size:14px}
+.pg-title{margin:0;position:absolute;left:17px;top:154px;width:485px;text-align:center;font-size:35px;line-height:46px;text-decoration:underline;text-underline-offset:4px;font-weight:400}
+.pg-sub{position:absolute;left:17px;top:198px;width:485px;text-align:center;font-size:14px}
+.pg-ln{position:absolute;right:324px;width:416px;font-size:15px;line-height:26px;white-space:nowrap}
+.pg-flow{position:absolute;left:36px;top:420px;width:440px}
+.pg-flow svg{display:block;width:100%;height:auto}
+.pg-sign{margin:34px 231px 0 0;width:150px;text-align:center;font-size:15px;line-height:30px}
+.pg-logo{position:absolute;left:536px;top:122px;width:208px;height:auto}
+.pg-s{position:absolute;right:36px;text-align:right;white-space:nowrap}
+.pg-rule{position:absolute;left:535px;width:223px;height:1px;background:#9bb7d4}
+.pg-mail{color:#c55a11;text-decoration:underline}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <img src="logo.png" alt="שיפרנו">
+  <h1>הזמנת פחים</h1>
+  <button type="button" id="btnNew">הזמנה חדשה</button>
+</header>
+
+<main>
+
+  <!-- 1. Camera -->
+  <section class="card" aria-labelledby="h1">
+    <h2 id="h1"><span class="n">1</span> צילום פתק (לא חובה)</h2>
+    <p class="hint">צלם את הפתק, שלח אותו ל-Claude, והדבק כאן את התשובה כדי למלא את הטופס אוטומטית.</p>
+    <input class="sr" type="file" id="camInput" accept="image/*" capture="environment">
+    <input class="sr" type="file" id="galInput" accept="image/*">
+    <div class="btns" style="margin-top:0">
+      <button type="button" class="btn primary" id="btnCam">📷 צלם פתק</button>
+      <button type="button" class="btn" id="btnGal">🖼️ בחר תמונה</button>
+    </div>
+    <div class="shot" id="shot">
+      <img id="shotImg" alt="תמונת הפתק">
+      <div class="btns">
+        <button type="button" class="btn primary" id="btnSend">שלח ל-Claude</button>
+        <button type="button" class="btn" id="btnCopyPrompt">העתק הנחיה</button>
+      </div>
+      <p class="small" style="margin:8px 0 0">בלחיצה נפתח חלון השיתוף של הטלפון. בחר באפליקציית Claude, וההנחיה כבר תהיה מוכנה להדבקה בשיחה.</p>
+    </div>
+    <label for="pasteBox">התשובה מ-Claude</label>
+    <textarea id="pasteBox" placeholder='{ "deliveryDate": "2026-12-15", ... }' spellcheck="false"></textarea>
+    <div class="btns">
+      <button type="button" class="btn" id="btnPaste">הדבק מהלוח</button>
+      <button type="button" class="btn primary" id="btnApply">מלא את הטופס</button>
+    </div>
+    <div class="msg" id="msgCam" role="status"></div>
+  </section>
+
+  <!-- 2. Details -->
+  <section class="card" aria-labelledby="h2">
+    <h2 id="h2"><span class="n">2</span> פרטי ההזמנה</h2>
+    <label for="qSearch">בחר הצעה פתוחה מהמורנינג</label>
+    <input type="text" id="qSearch" placeholder="חיפוש לפי כתובת או מספר" autocomplete="off" enterkeyhint="search">
+    <div class="picked" id="qPicked"></div>
+    <div class="qlist" id="qList" role="listbox" aria-label="הצעות פתוחות"></div>
+    <p class="small" id="qInfo" style="margin:6px 0 0"></p>
+    <label for="fQuote">מספר הצעת המחיר (מורנינג)</label>
+    <input type="number" id="fQuote" inputmode="numeric" placeholder="למשל 1050">
+    <label for="fStreet">כתובת (רחוב ומספר)</label>
+    <input type="text" id="fStreet" placeholder="דודו דותן 2" autocomplete="off">
+    <label for="fCity">עיר</label>
+    <input type="text" id="fCity" placeholder="נתניה" autocomplete="off">
+    <label for="fDate">מועד אספקה</label>
+    <input type="date" id="fDate">
+    <details class="sup" style="margin-top:14px">
+      <summary>פרטי ספק וחתימה</summary>
+      <label for="sName">שם הספק</label>
+      <input type="text" id="sName">
+      <label for="sAddr">כתובת הספק</label>
+      <input type="text" id="sAddr">
+      <label for="sPhone">טלפון הספק</label>
+      <input type="text" id="sPhone" inputmode="tel">
+      <div class="row">
+        <div><label for="sGreet">פנייה (שם)</label><input type="text" id="sGreet"></div>
+        <div><label for="sSign">חתימה</label><input type="text" id="sSign"></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- 3. Items -->
+  <section class="card" aria-labelledby="h3">
+    <h2 id="h3"><span class="n">3</span> פריטים ומידות</h2>
+    <p class="hint">כל המידות במ"מ. לכל פריט בחר מלבן או טרפז (גובה שונה בכל צד).</p>
+    <div id="items"></div>
+    <div class="btns">
+      <button type="button" class="btn" id="btnAdd">+ הוסף פריט</button>
+    </div>
+  </section>
+
+  <!-- 4. Preview + PDF -->
+  <section class="card" aria-labelledby="h4">
+    <h2 id="h4"><span class="n">4</span> תצוגה מקדימה ו-PDF</h2>
+    <div class="preview-wrap"><div class="preview-box" id="pvBox"><div class="scaler" id="pvScaler"></div></div></div>
+    <div class="btns">
+      <button type="button" class="btn primary big" id="btnPdf">הפק PDF</button>
+    </div>
+    <div class="btns" id="pdfActions" style="display:none">
+      <button type="button" class="btn primary" id="btnShare">שתף / שלח</button>
+      <button type="button" class="btn" id="btnDl">הורד לטלפון</button>
+    </div>
+    <div class="msg" id="msgPdf" role="status"></div>
+  </section>
+
+</main>
+
+<script src="html2canvas.min.js"></script>
+<script src="jspdf.umd.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const MM = 'מ"מ';
+const KEY = 'pachim-v1';
+const DEFAULT_SUPPLIER = {
+  name: 'עופר יפת שינוע והנדסה פרויקטים',
+  addr: 'דרך השבעה 112, א.ת. חולון',
+  phone: '050-525-7660',
+  greet: 'עופר',
+  sign: 'סינאי חיים'
+};
+const newItem = (shape) => shape === 'trap'
+  ? { shape:'trap', bottom:'', leftHeight:'', rightHeight:'', thickness:4, qty:1 }
+  : { shape:'rect', length:'', height:'', thickness:4, qty:1 };
+
+let state = { quote:'', street:'', city:'', delivery:'', items:[newItem('rect')], supplier:{...DEFAULT_SUPPLIER}, lastQuote:'' };
+let photo = null;      // File (jpeg) of the handwritten note
+let pdfFile = null;    // last generated PDF
+
+/* ---------- helpers ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const n = parseFloat(String(v).replace(/,/g,'')); return isFinite(n) ? n : 0; };
+const fmtN = n => Number(n).toLocaleString('en-US', {maximumFractionDigits:1});
+const pad2 = n => String(n).padStart(2,'0');
+function fmtDate(iso){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; }
+function todayStr(){ const d=new Date(); return `${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()}`; }
+function parseDate(v){
+  if(!v) return '';
+  v = String(v).trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v);
+  if(m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+  m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(v);
+  if(m){ let y = +m[3]; if(y<100) y += 2000; return `${y}-${pad2(m[2])}-${pad2(m[1])}`; }
+  return '';
+}
+function showMsg(el, text, kind){ el.className = 'msg show ' + (kind||'info'); el.textContent = text; }
+function hideMsg(el){ el.className = 'msg'; el.textContent = ''; }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem(KEY)||'null');
+    if(s && typeof s==='object'){
+      state = Object.assign(state, s);
+      state.supplier = Object.assign({...DEFAULT_SUPPLIER}, s.supplier||{});
+      if(!Array.isArray(state.items) || !state.items.length) state.items = [newItem('rect')];
+    }
+  }catch(e){}
+}
+
+/* ---------- validation ---------- */
+function itemValid(it){
+  if(it.shape==='trap') return num(it.bottom)>0 && num(it.leftHeight)>0 && num(it.rightHeight)>0;
+  return num(it.length)>0 && num(it.height)>0;
+}
+
+/* ---------- drawing (SVG) ---------- */
+function drawing(items){
+  const W = 1060, FS = 34, HD = 38;
+  const col = {ink:'#1F2937', dim:'#6B7280', line:'#5F8FC4', fill:'#EEF4FB'};
+  const valid = items.filter(itemValid);
+  if(!valid.length) return {svg:'', w:W, h:0};
+
+  // split into rows: very long rectangles take a full row, the rest go two per row
+  const rows = []; let pend = null;
+  valid.forEach((it, i) => {
+    it._n = i+1;
+    const full = it.shape!=='trap' && num(it.length)/num(it.height) >= 5;
+    if(full){ if(pend){ rows.push([pend]); pend=null; } rows.push([it,'full']); }
+    else if(pend){ rows.push([pend,it]); pend=null; }
+    else pend = it;
+  });
+  if(pend) rows.push([pend]);
+
+  const geom = (it, cellW) => {
+    const lines = num(it.qty)>1 ? 2 : 1;
+    const headerH = lines===2 ? 104 : 60;
+    let g = {headerH};
+    if(it.shape==='trap'){
+      const padL=108, padR=150, padT=24, padB=84;
+      const aw = cellW-padL-padR, ah = 300;
+      const b=num(it.bottom), l=num(it.leftHeight), r=num(it.rightHeight);
+      const s = Math.min(aw/b, ah/Math.max(l,r), 0.7);
+      Object.assign(g,{padL,padR,padT,padB,aw,s,sw:b*s,sh:Math.max(l,r)*s});
+    } else {
+      const padL=40, padR=150, padT=74, padB=26;
+      const aw = cellW-padL-padR, ah = cellW>600 ? 170 : 230;
+      const L=num(it.length), H=num(it.height);
+      const s = Math.min(aw/L, ah/H, 0.6);
+      Object.assign(g,{padL,padR,padT,padB,aw,s,sw:L*s,sh:H*s});
+    }
+    g.total = g.headerH + g.padT + g.sh + g.padB;
+    return g;
+  };
+  const E = (x1,y1,x2,y2)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="e"/>`;
+  const dimH = (x1,x2,y,label,below)=>
+    `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" class="d" marker-start="url(#a)" marker-end="url(#a)"/>`+
+    `<text x="${(x1+x2)/2}" y="${below? y+FS+4 : y-12}" class="t" text-anchor="middle" font-size="${FS}" direction="rtl">${esc(label)}</text>`;
+  const dimV = (x,y1,y2,label,side)=>
+    `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" class="d" marker-start="url(#a)" marker-end="url(#a)"/>`+
+    `<text transform="translate(${x + (side>0 ? 12+FS*0.78 : -12)},${(y1+y2)/2}) rotate(-90)" class="t" text-anchor="middle" font-size="${FS}" direction="rtl">${esc(label)}</text>`;
+
+  let y = 10, out = '';
+  rows.forEach((row, ri) => {
+    const full = row[1]==='full';
+    const cells = row.filter(c => typeof c === 'object');
+    const cellW = full ? 1000 : 470;
+    const gs = cells.map(it => geom(it, cellW));
+    const rowH = Math.max(...gs.map(g=>g.total)) + 26;
+    if(ri>0) out += `<line x1="30" y1="${y-8}" x2="1030" y2="${y-8}" stroke="#D1D5DB" stroke-width="2" stroke-dasharray="8 8"/>`;
+    if(cells.length===2) out += `<line x1="530" y1="${y+8}" x2="530" y2="${y+rowH-24}" stroke="#E5E7EB" stroke-width="2"/>`;
+    cells.forEach((it, ci) => {
+      const g = gs[ci];
+      const cL = full ? 30 : (ci===0 ? 560 : 30);   // first item sits on the right (RTL)
+      const cR = cL + cellW;
+      // header
+      out += `<text x="${cR}" y="${y+42}" class="t" font-size="${HD}" direction="rtl" text-anchor="start"><tspan font-weight="700">פריט ${it._n}</tspan>`+
+             (num(it.thickness)>0 ? `<tspan fill="${col.dim}"> · </tspan><tspan>עובי ${fmtN(num(it.thickness))} ${esc(MM)}</tspan>` : '')+`</text>`;
+      if(num(it.qty)>1) out += `<text x="${cR}" y="${y+90}" class="t" font-size="36" font-weight="700" direction="rtl" text-anchor="start">כמות: ${fmtN(num(it.qty))} יח'</text>`;
+      const x0 = cL + g.padL + (g.aw - g.sw)/2;
+      const top = y + g.headerH + g.padT;
+      if(it.shape==='trap'){
+        const b=num(it.bottom), l=num(it.leftHeight), r=num(it.rightHeight), s=g.s;
+        const yb = top + g.sh, hl=l*s, hr=r*s;
+        out += `<polygon points="${x0},${yb} ${x0+g.sw},${yb} ${x0+g.sw},${yb-hr} ${x0},${yb-hl}" class="sh"/>`;
+        out += E(x0,yb,x0-34,yb)+E(x0,yb-hl,x0-34,yb-hl)+dimV(x0-22,yb-hl,yb,`${fmtN(l)} ${MM}`,-1);
+        out += E(x0+g.sw,yb-hr,x0+g.sw+34,yb-hr)+E(x0+g.sw,yb,x0+g.sw+34,yb)+dimV(x0+g.sw+22,yb-hr,yb,`${fmtN(r)} ${MM}`,1);
+        out += E(x0,yb,x0,yb+30)+E(x0+g.sw,yb,x0+g.sw,yb+30)+dimH(x0,x0+g.sw,yb+20,`${fmtN(b)} ${MM}`,true);
+      } else {
+        const L=num(it.length), H=num(it.height);
+        out += `<rect x="${x0}" y="${top}" width="${g.sw}" height="${g.sh}" class="sh"/>`;
+        out += E(x0,top,x0,top-34)+E(x0+g.sw,top,x0+g.sw,top-34)+dimH(x0,x0+g.sw,top-22,`${fmtN(L)} ${MM}`,false);
+        out += E(x0+g.sw,top,x0+g.sw+34,top)+E(x0+g.sw,top+g.sh,x0+g.sw+34,top+g.sh)+dimV(x0+g.sw+22,top,top+g.sh,`${fmtN(H)} ${MM}`,1);
+      }
+    });
+    y += rowH;
+  });
+  const H = y + 34;
+  out += `<text x="30" y="${H-8}" class="t" font-size="24" direction="rtl" fill="${col.dim}" text-anchor="end">השרטוט להמחשה בלבד, אינו בקנה מידה</text>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`+
+    `<defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="${col.dim}"/></marker></defs>`+
+    `<style>.t{font-family:Arial,"Liberation Sans","Noto Sans Hebrew",Tahoma,sans-serif;fill:${col.ink}}.d{stroke:${col.dim};stroke-width:2}.e{stroke:${col.dim};stroke-width:1.5}.sh{fill:${col.fill};stroke:${col.line};stroke-width:6;stroke-linejoin:miter}</style>`+
+    out + `</svg>`;
+  return {svg, w:W, h:H};
+}
+
+/* ---------- the A4 document ---------- */
+function docHTML(s){
+  const sup = s.supplier;
+  const d = drawing(s.items);
+  const maxH = 1123 - 420 - 190;                 // room left for the drawing above the signature
+  const width = d.h ? Math.min(440, maxH * d.w / d.h) : 440;
+  const draw = d.h
+    ? `<div style="width:${width}px">${d.svg}</div>`
+    : `<p style="font-size:14px;color:#888;margin:30px 0">(השרטוט יופיע לאחר הזנת מידות)</p>`;
+  const street = esc(s.street) || '—', city = esc(s.city) || '—';
+  return `
+  <div class="pg-band"></div>
+  <div class="pg-side"></div>
+  <div class="pg-white"></div>
+  <div class="pg-date" dir="ltr">${todayStr()}</div>
+  <h1 class="pg-title">הזמנת רכש</h1>
+  <div class="pg-sub">הצעת מחיר מס ${esc(s.quote)||'—'}</div>
+  <div class="pg-ln" style="top:245px">${esc(sup.name)}</div>
+  <div class="pg-ln" style="top:271px">${esc(sup.addr)}</div>
+  <div class="pg-ln" style="top:297px">טלפון: <span dir="ltr">${esc(sup.phone)}</span></div>
+  <div class="pg-ln" style="top:345px">${esc(sup.greet)} שלום</div>
+  <div class="pg-ln" style="top:375px">מבקש להזמין את החומר ע"פ השרטוט מצורף .</div>
+  <div class="pg-flow">${draw}
+    <div class="pg-sign">בברכה<br>${esc(sup.sign)}</div>
+  </div>
+  <img class="pg-logo" src="logo.png" alt="">
+  <div class="pg-s" style="top:384px;font-size:15px">עבור:</div>
+  <div class="pg-s" style="top:413px;font-size:17px;font-weight:700">${street}${s.street && !/[,،]$/.test(s.street.trim()) ? ',' : ''}</div>
+  <div class="pg-s" style="top:451px;font-size:17px;font-weight:700">${city}</div>
+  <div class="pg-s" style="top:485px;font-size:15px">מועד אספקה:</div>
+  <div class="pg-s" style="top:518px;font-size:18px;font-weight:700;color:#d00000" dir="ltr">${fmtDate(s.delivery)||'—'}</div>
+  <div class="pg-s" style="top:632px;font-size:16px;font-weight:700">פרטי המזמין :</div>
+  <div class="pg-rule" style="top:660px"></div>
+  <div class="pg-s" style="top:666px;font-size:18px">שיפרנו</div>
+  <div class="pg-s" style="top:698px;font-size:17px">דחסניות ומכבשי קרטון בע"מ</div>
+  <div class="pg-s" style="top:727px;font-size:13px">(ח.י. תיקון דחסנים)</div>
+  <div class="pg-s" style="top:781px;font-size:14.5px">עוסק מורשה (ח.פ.) 516977907</div>
+  <div class="pg-s" style="top:807px;font-size:14.5px">ת.ד. 411 חולון</div>
+  <div class="pg-s" style="top:833px;font-size:14.5px">טלפון: <span dir="ltr">050-670-7808</span></div>
+  <div class="pg-s" style="top:857px;font-size:14.5px">פקס: <span dir="ltr">03-6500898</span></div>
+  <div class="pg-s" style="top:881px;font-size:14.5px">נייד: <span dir="ltr">050-889-2893</span></div>
+  <div class="pg-s" style="top:905px;font-size:14.5px">דואר אלקטרוני:</div>
+  <div class="pg-s pg-mail" style="top:933px;font-size:14.5px" dir="ltr">compress@shiparno.co.il</div>`;
+}
+
+/* ---------- preview ---------- */
+let pvTimer = null;
+function renderPreview(){
+  const sc = $('#pvScaler'), box = $('#pvBox');
+  sc.innerHTML = `<div class="page">${docHTML(state)}</div>`;
+  const w = box.parentElement.clientWidth - 16;
+  const k = Math.min(1, w / 794);
+  sc.style.transform = `scale(${k})`;
+  box.style.width = (794*k) + 'px';
+  box.style.height = (1123*k) + 'px';
+}
+function schedulePreview(){ clearTimeout(pvTimer); pvTimer = setTimeout(renderPreview, 120); }
+window.addEventListener('resize', schedulePreview);
+
+/* ---------- items editor ---------- */
+function field(id, label, val, extra){
+  return `<div><label for="${id}">${label}</label><input type="number" inputmode="decimal" min="0" id="${id}" value="${esc(val)}" ${extra||''}></div>`;
+}
+function renderItems(){
+  const host = $('#items');
+  host.innerHTML = state.items.map((it, i) => {
+    const dims = it.shape==='trap'
+      ? `<div class="row3">${field(`i${i}b`,'רוחב תחתון',it.bottom,`data-i="${i}" data-k="bottom"`)}${field(`i${i}l`,'גובה שמאל',it.leftHeight,`data-i="${i}" data-k="leftHeight"`)}${field(`i${i}r`,'גובה ימין',it.rightHeight,`data-i="${i}" data-k="rightHeight"`)}</div>`
+      : `<div class="row">${field(`i${i}L`,'אורך',it.length,`data-i="${i}" data-k="length"`)}${field(`i${i}H`,'גובה',it.height,`data-i="${i}" data-k="height"`)}</div>`;
+    return `<div class="item" data-card="${i}">
+      <div class="item-h"><b>פריט ${i+1}</b>${state.items.length>1?`<button type="button" class="btn danger sm" data-del="${i}">הסר</button>`:''}</div>
+      <div class="seg" role="group" aria-label="צורה">
+        <button type="button" data-shape="${i}:rect" aria-pressed="${it.shape!=='trap'}">מלבן</button>
+        <button type="button" data-shape="${i}:trap" aria-pressed="${it.shape==='trap'}">טרפז</button>
+      </div>
+      ${dims}
+      <div class="row">${field(`i${i}t`,'עובי',it.thickness,`data-i="${i}" data-k="thickness"`)}${field(`i${i}q`,'כמות (יח\')',it.qty,`data-i="${i}" data-k="qty"`)}</div>
+    </div>`;
+  }).join('');
+}
+$('#items').addEventListener('input', e => {
+  const t = e.target; if(!t.dataset || t.dataset.k===undefined) return;
+  state.items[+t.dataset.i][t.dataset.k] = t.value;
+  save(); schedulePreview();
+});
+$('#items').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.del !== undefined){ state.items.splice(+b.dataset.del,1); renderItems(); save(); schedulePreview(); }
+  if(b.dataset.shape){
+    const [i, shape] = b.dataset.shape.split(':');
+    const it = state.items[+i];
+    if(it.shape !== shape){
+      const keep = {thickness: it.thickness, qty: it.qty};
+      state.items[+i] = Object.assign(newItem(shape), keep);
+      renderItems(); save(); schedulePreview();
+    }
+  }
+});
+$('#btnAdd').addEventListener('click', () => {
+  if(state.items.length >= 8){ return; }
+  const last = state.items[state.items.length-1];
+  const it = newItem('rect'); if(last){ it.thickness = last.thickness; }
+  state.items.push(it); renderItems(); save(); schedulePreview();
+  const cards = document.querySelectorAll('.item'); cards[cards.length-1].scrollIntoView({behavior:'smooth',block:'center'});
+});
+
+/* ---------- details & supplier ---------- */
+const bind = (sel, get, set) => {
+  const el = $(sel); el.value = get();
+  el.addEventListener('input', () => { set(el.value); save(); schedulePreview(); });
+};
+function bindAll(){
+  bind('#fQuote', () => state.quote, v => state.quote = v);
+  bind('#fStreet', () => state.street, v => state.street = v);
+  bind('#fCity', () => state.city, v => state.city = v);
+  bind('#fDate', () => state.delivery, v => state.delivery = v);
+  bind('#sName', () => state.supplier.name, v => state.supplier.name = v);
+  bind('#sAddr', () => state.supplier.addr, v => state.supplier.addr = v);
+  bind('#sPhone', () => state.supplier.phone, v => state.supplier.phone = v);
+  bind('#sGreet', () => state.supplier.greet, v => state.supplier.greet = v);
+  bind('#sSign', () => state.supplier.sign, v => state.supplier.sign = v);
+}
+function syncInputs(){
+  $('#fQuote').value = state.quote; $('#fStreet').value = state.street; $('#fCity').value = state.city; $('#fDate').value = state.delivery;
+}
+
+/* ---------- camera + Claude ---------- */
+const PROMPT = [
+  'זה פתק כתוב ביד של הזמנת פחים. קרא ממנו את הפרטים והחזר רק בלוק JSON בפורמט הבא',
+  '(כל המידות במ"מ, תאריך בפורמט YYYY-MM-DD, "rect" = מלבן, "trap" = טרפז):',
+  '{',
+  '  "deliveryDate": "",',
+  '  "quoteNumber": "",',
+  '  "street": "",',
+  '  "city": "",',
+  '  "items": [',
+  '    { "shape": "rect", "length": 0, "height": 0, "thickness": 0, "qty": 1 },',
+  '    { "shape": "trap", "bottom": 0, "leftHeight": 0, "rightHeight": 0, "thickness": 0, "qty": 1 }',
+  '  ]',
+  '}',
+  'אם משהו בכתב היד לא ברור, כתוב זאת בשורה נפרדת מחוץ ל-JSON.'
+].join('\n');
+
+async function downscale(file){
+  let bmp;
+  try{ bmp = await createImageBitmap(file, {imageOrientation:'from-image'}); }
+  catch(e){
+    bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
+  }
+  const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
+  const k = Math.min(1, 1800 / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w*k); c.height = Math.round(h*k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+  return new File([blob], 'פתק הזמנה.jpg', {type:'image/jpeg'});
+}
+async function onPhoto(file){
+  if(!file) return;
+  try{
+    photo = await downscale(file);
+    $('#shotImg').src = URL.createObjectURL(photo);
+    $('#shot').classList.add('show');
+    hideMsg($('#msgCam'));
+  }catch(e){ showMsg($('#msgCam'), 'לא הצלחתי לפתוח את התמונה. נסה שוב.', 'err'); }
+}
+$('#btnCam').addEventListener('click', () => $('#camInput').click());
+$('#btnGal').addEventListener('click', () => $('#galInput').click());
+$('#camInput').addEventListener('change', e => { onPhoto(e.target.files[0]); e.target.value=''; });
+$('#galInput').addEventListener('change', e => { onPhoto(e.target.files[0]); e.target.value=''; });
+
+async function copyText(t){
+  try{ await navigator.clipboard.writeText(t); return true; }catch(e){}
+  try{
+    const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText='position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok;
+  }catch(e){ return false; }
+}
+$('#btnCopyPrompt').addEventListener('click', async () => {
+  const ok = await copyText(PROMPT);
+  showMsg($('#msgCam'), ok ? 'ההנחיה הועתקה. הדבק אותה בשיחה עם Claude יחד עם התמונה.' : 'לא הצלחתי להעתיק. סמן והעתק ידנית:\n' + PROMPT, ok ? 'ok' : 'err');
+});
+$('#btnSend').addEventListener('click', async () => {
+  if(!photo) return;
+  await copyText(PROMPT);   // many apps ignore shared text next to an image, so the prompt is also on the clipboard
+  try{
+    if(navigator.canShare && navigator.canShare({files:[photo]})){
+      await navigator.share({files:[photo], text:PROMPT, title:'פתק הזמנת פחים'});
+      showMsg($('#msgCam'), 'אחרי ש-Claude עונה, העתק את ה-JSON וחזור לכאן ללחוץ "הדבק מהלוח".\nאם ההנחיה לא הופיעה בשיחה, הדבק אותה (היא הועתקה).', 'info');
+      return;
+    }
+  }catch(e){ if(e && e.name==='AbortError') return; }
+  // fallback: save the photo and open Claude
+  const a = document.createElement('a'); a.href = URL.createObjectURL(photo); a.download = photo.name; document.body.appendChild(a); a.click(); a.remove();
+  showMsg($('#msgCam'), 'השיתוף ישירות לא נתמך במכשיר הזה. התמונה נשמרה, וההנחיה הועתקה. פתח את Claude, צרף את התמונה והדבק את ההנחיה.', 'info');
+});
+
+function normShape(v){ return /trap|טרפז/i.test(String(v||'')) ? 'trap' : 'rect'; }
+function applyJSON(text){
+  text = String(text||'').replace(/```(?:json)?/gi,'');
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if(a<0 || b<=a) throw new Error('לא נמצא JSON בטקסט.');
+  const j = JSON.parse(text.slice(a, b+1));
+  const items = (Array.isArray(j.items)?j.items:[]).map(x => {
+    const shape = normShape(x.shape);
+    const it = newItem(shape);
+    it.thickness = x.thickness ?? 4; it.qty = x.qty ?? 1;
+    if(shape==='trap'){ it.bottom = x.bottom ?? x.width ?? ''; it.leftHeight = x.leftHeight ?? ''; it.rightHeight = x.rightHeight ?? ''; }
+    else { it.length = x.length ?? x.width ?? ''; it.height = x.height ?? ''; }
+    return it;
+  });
+  if(j.quoteNumber!==undefined) state.quote = String(j.quoteNumber).replace(/\D/g,'') || String(j.quoteNumber);
+  if(j.street!==undefined) state.street = String(j.street);
+  if(j.city!==undefined) state.city = String(j.city);
+  const dt = parseDate(j.deliveryDate); if(dt) state.delivery = dt;
+  if(items.length) state.items = items;
+  syncInputs(); renderItems(); save(); renderPreview(); showPicked(); renderQuotes();
+  return items.length;
+}
+$('#btnApply').addEventListener('click', () => {
+  try{
+    const n = applyJSON($('#pasteBox').value);
+    showMsg($('#msgCam'), `הטופס מולא (${n} פריטים). בדוק את הפרטים לפני שמפיקים PDF.`, 'ok');
+    document.getElementById('h2').scrollIntoView({behavior:'smooth'});
+  }catch(e){ showMsg($('#msgCam'), 'לא הצלחתי לקרוא את הנתונים: ' + e.message, 'err'); }
+});
+$('#btnPaste').addEventListener('click', async () => {
+  try{
+    const t = await navigator.clipboard.readText();
+    if(!t.trim()) throw new Error('empty');
+    $('#pasteBox').value = t; $('#btnApply').click();
+  }catch(e){ showMsg($('#msgCam'), 'לא הצלחתי לקרוא מהלוח. לחץ לחיצה ארוכה בתיבה למעלה ובחר "הדבק".', 'err'); }
+});
+
+/* ---------- PDF ---------- */
+function missing(){
+  const m = [];
+  if(!String(state.quote).trim()) m.push('מספר הצעת מחיר');
+  if(!state.street.trim()) m.push('כתובת');
+  if(!state.city.trim()) m.push('עיר');
+  if(!state.delivery) m.push('מועד אספקה');
+  if(!state.items.some(itemValid)) m.push('מידות של פריט אחד לפחות');
+  state.items.forEach((it,i) => { if(!itemValid(it) && state.items.some(itemValid)) m.push(`מידות חסרות בפריט ${i+1} (הוא לא יופיע בשרטוט)`); });
+  return m;
+}
+function safeName(){
+  const base = `הזמנת פחים - ${state.street} ${state.city}`.replace(/[^\p{L}\p{N} ._-]/gu,' ').replace(/\s+/g,' ').trim();
+  return base + '.pdf';
+}
+async function buildPDF(){
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;background:#fff';
+  host.innerHTML = `<div class="page">${docHTML(state)}</div>`;
+  document.body.appendChild(host);
+  try{
+    const imgs = [...host.querySelectorAll('img')];
+    await Promise.all(imgs.map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+    if(document.fonts && document.fonts.ready) await document.fonts.ready;
+    const canvas = await html2canvas(host.firstElementChild, {scale:2.5, backgroundColor:'#ffffff', useCORS:true, logging:false, width:794, height:1123, windowWidth:794});
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({unit:'mm', format:'a4', orientation:'portrait', compress:true});
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    return new File([pdf.output('blob')], safeName(), {type:'application/pdf'});
+  } finally { host.remove(); }
+}
+$('#btnPdf').addEventListener('click', async () => {
+  const msg = $('#msgPdf'), btn = $('#btnPdf');
+  const miss = missing();
+  const hard = miss.filter(x => !x.startsWith('מידות חסרות בפריט'));
+  if(hard.length){ showMsg(msg, 'חסר: ' + hard.join(', '), 'err'); return; }
+  btn.disabled = true; btn.textContent = 'מפיק...'; hideMsg(msg); $('#pdfActions').style.display='none';
+  try{
+    pdfFile = await buildPDF();
+    state.lastQuote = state.quote; save();
+    $('#pdfActions').style.display = 'flex';
+    const extra = miss.length ? '\n' + miss.join('\n') : '';
+    showMsg(msg, `הקובץ מוכן: ${pdfFile.name}${extra}`, 'ok');
+  }catch(e){
+    console.error(e); showMsg(msg, 'הפקת ה-PDF נכשלה. נסה שוב.', 'err');
+  }finally{ btn.disabled = false; btn.textContent = 'הפק PDF'; }
+});
+$('#btnShare').addEventListener('click', async () => {
+  if(!pdfFile) return;
+  try{
+    if(navigator.canShare && navigator.canShare({files:[pdfFile]})){ await navigator.share({files:[pdfFile], title:pdfFile.name}); return; }
+  }catch(e){ if(e && e.name==='AbortError') return; }
+  $('#btnDl').click();
+});
+$('#btnDl').addEventListener('click', () => {
+  if(!pdfFile) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(pdfFile); a.download = pdfFile.name;
+  document.body.appendChild(a); a.click(); a.remove();
+});
+
+/* ---------- open quotes picker (quotes.json) ---------- */
+let QUOTES = [];
+function qAddr(q){ return q.s + (q.c ? ', ' + q.c : ''); }
+function renderQuotes(){
+  const list = $('#qList'), term = $('#qSearch').value.trim();
+  const t = term.replace(/[\s,]+/g,' ').toLowerCase();
+  const rows = QUOTES.filter(q => !t || q.n.startsWith(t) || (qAddr(q)+' '+q.n).toLowerCase().includes(t));
+  if(!QUOTES.length){ list.innerHTML = '<div class="qempty">רשימת ההצעות לא נטענה. אפשר להקליד את הפרטים ידנית.</div>'; return; }
+  if(!rows.length){ list.innerHTML = '<div class="qempty">לא נמצאה הצעה פתוחה. אפשר להקליד את הפרטים ידנית למטה.</div>'; return; }
+  list.innerHTML = rows.map(q => `<button type="button" class="qrow${String(state.quote)===q.n?' sel':''}" data-q="${esc(q.n)}" role="option">
+      <span class="qn">${esc(q.n)}</span><span class="qa">${esc(qAddr(q))}</span><span class="qd">${esc(fmtDate(q.d).slice(0,5))}</span></button>`).join('');
+}
+function showPicked(){
+  const q = QUOTES.find(x => x.n === String(state.quote));
+  const el = $('#qPicked');
+  if(q){ el.textContent = `נבחרה הצעה ${q.n} · ${qAddr(q)}`; el.classList.add('show'); } else { el.classList.remove('show'); el.textContent=''; }
+}
+$('#qList').addEventListener('click', e => {
+  const b = e.target.closest('.qrow'); if(!b) return;
+  const q = QUOTES.find(x => x.n === b.dataset.q); if(!q) return;
+  state.quote = q.n; state.street = q.s; if(q.c) state.city = q.c;
+  syncInputs(); save(); renderPreview(); renderQuotes(); showPicked();
+});
+$('#qSearch').addEventListener('input', renderQuotes);
+$('#fQuote').addEventListener('input', () => { showPicked(); renderQuotes(); });
+async function loadQuotes(){
+  try{
+    const r = await fetch('quotes.json', {cache:'no-cache'});
+    const j = await r.json();
+    QUOTES = Array.isArray(j.quotes) ? j.quotes : [];
+    const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(j.asOf||'');
+    $('#qInfo').textContent = `${QUOTES.length} הצעות פתוחות עם כתובת` + (d ? ` · מעודכן ל-${d[3]}/${d[2]}/${d[1]}` : '');
+  }catch(e){ QUOTES = []; }
+  renderQuotes(); showPicked();
+}
+
+/* ---------- new order ---------- */
+$('#btnNew').addEventListener('click', () => {
+  if(!confirm('להתחיל הזמנה חדשה? הנתונים הנוכחיים יימחקו (פרטי הספק יישמרו).')) return;
+  state = { quote: '', street:'', city:'', delivery:'', items:[newItem('rect')], supplier: state.supplier, lastQuote: state.lastQuote };
+  photo = null; pdfFile = null; $('#shot').classList.remove('show'); $('#pasteBox').value=''; $('#pdfActions').style.display='none';
+  hideMsg($('#msgCam')); hideMsg($('#msgPdf'));
+  syncInputs(); renderItems(); save(); renderPreview(); $('#qSearch').value=''; renderQuotes(); showPicked(); window.scrollTo({top:0,behavior:'smooth'});
+});
+
+/* ---------- start ---------- */
+load(); bindAll(); renderItems(); renderPreview(); loadQuotes();
+if('serviceWorker' in navigator && /^https?:/.test(location.protocol)){
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+window.__app = { applyJSON, getState: () => state };   // for testing
+})();
+</script>
+</body>
+</html>
