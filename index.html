@@ -116,9 +116,36 @@ details.sup summary{cursor:pointer;font-weight:700;padding:6px 0}
 .pg-s{position:absolute;right:36px;text-align:right;white-space:nowrap}
 .pg-rule{position:absolute;left:535px;width:223px;height:1px;background:#9bb7d4}
 .pg-mail{color:#c55a11;text-decoration:underline}
+
+/* ---------- splash ---------- */
+#splash{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  padding:max(24px,env(safe-area-inset-top)) 24px max(28px,env(safe-area-inset-bottom));text-align:center;color:#fff;overflow:hidden;
+  background:linear-gradient(135deg,#0b5d3b,#1e8e3e,#0f7a8a,#1560b0,#0b5d3b,#1e8e3e);background-size:400% 400%;
+  animation:spl-bg 14s ease-in-out infinite;transition:opacity .45s ease,transform .45s ease}
+#splash.out{opacity:0;transform:scale(1.04);pointer-events:none}
+@keyframes spl-bg{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+#splash img{width:min(62vw,300px);height:auto;filter:drop-shadow(0 10px 28px rgba(0,0,0,.35));animation:spl-float 5s ease-in-out infinite}
+@keyframes spl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+#splash .sg{font-size:34px;font-weight:800;margin-top:28px}
+#splash .sc{font-size:19px;margin-top:10px;opacity:.92}
+#splash .sd{font-size:16px;margin-top:6px;opacity:.8}
+#splash .go{margin-top:34px;appearance:none;border:0;cursor:pointer;font:inherit;font-size:30px;font-weight:800;color:#0b3d27;background:#fff;
+  padding:16px 44px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.28);animation:spl-pulse 2.4s ease-in-out infinite}
+#splash .go:active{transform:scale(.96)}
+@keyframes spl-pulse{0%,100%{box-shadow:0 10px 30px rgba(0,0,0,.28),0 0 0 0 rgba(255,255,255,.55)}50%{box-shadow:0 10px 30px rgba(0,0,0,.28),0 0 0 16px rgba(255,255,255,0)}}
+@media (prefers-reduced-motion:reduce){#splash,#splash img,#splash .go{animation:none}}
+body.splash-on{overflow:hidden}
 </style>
 </head>
-<body>
+<body class="splash-on">
+<div id="splash" role="dialog" aria-label="מסך פתיחה">
+  <img src="logo.png" alt="שיפרנו">
+  <div class="sg" id="spGreet"></div>
+  <div class="sc">שיפרנו דחסניות ומכבשי קרטון</div>
+  <div class="sd" id="spDate"></div>
+  <button type="button" class="go" id="spGo">הזמנת פחים</button>
+</div>
+
 
 <header class="top">
   <img src="logo.png" alt="שיפרנו">
@@ -823,6 +850,18 @@ $('#btnNew').addEventListener('click', () => {
   hideMsg($('#msgCam')); hideMsg($('#msgPdf'));
   syncInputs(); renderItems(); save(); renderPreview(); $('#qSearch').value=''; renderQuotes(); showPicked(); window.scrollTo({top:0,behavior:'smooth'});
 });
+
+
+/* ---------- splash ---------- */
+(function(){
+  const h = new Date().getHours();
+  const g = h>=5&&h<12 ? 'בוקר טוב' : h>=12&&h<16 ? 'צהריים טובים' : h>=16&&h<18 ? 'אחר צהריים טובים' : h>=18&&h<22 ? 'ערב טוב' : 'לילה טוב';
+  $('#spGreet').textContent = g;
+  try{ $('#spDate').textContent = new Date().toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); }catch(e){}
+  const sp = $('#splash');
+  const close = () => { sp.classList.add('out'); document.body.classList.remove('splash-on'); setTimeout(() => sp.remove(), 500); window.scrollTo(0,0); };
+  $('#spGo').addEventListener('click', close);
+})();
 
 /* ---------- start ---------- */
 load(); hLoad(); bindAll(); renderItems(); renderPreview(); loadQuotes(); renderHist();
