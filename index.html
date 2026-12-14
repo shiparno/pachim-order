@@ -15,6 +15,13 @@
 <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
+.hrow{border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;background:#fafcfb}
+.hrow b{display:block;font-size:16px}
+.hrow .hm{font-size:13.5px;color:#4b5563;margin-top:3px;line-height:1.45}
+.hrow .hs{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:#e5e7eb;color:#374151}
+.hrow .hs.sent{background:var(--green-l);color:var(--green-d)}
+.hrow .hb{display:flex;gap:8px;margin-top:8px}
+
 :root{
   --green:#1e8e3e; --green-d:#14532d; --green-l:#e8f5ec;
   --navy:#1f2937; --muted:#6b7280; --line:#dfe6e2; --bg:#f2f5f3; --card:#fff;
@@ -86,6 +93,7 @@ details.sup summary{cursor:pointer;font-weight:700;padding:6px 0}
 .qrow .qa{flex:1}
 .qrow .qd{color:var(--muted);font-size:13px}
 .qempty{padding:14px;color:var(--muted);font-size:14px}
+.qlist:empty{display:none}
 .picked{margin-top:8px;padding:8px 12px;border-radius:12px;background:var(--green-l);color:var(--green-d);font-weight:600;display:none}
 .picked.show{display:block}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -150,7 +158,7 @@ details.sup summary{cursor:pointer;font-weight:700;padding:6px 0}
   <!-- 2. Details -->
   <section class="card" aria-labelledby="h2">
     <h2 id="h2"><span class="n">2</span> פרטי ההזמנה</h2>
-    <label for="qSearch">בחר הצעה פתוחה מהמורנינג</label>
+    <label for="qSearch">חיפוש הצעה פתוחה מהמורנינג</label>
     <input type="text" id="qSearch" placeholder="חיפוש לפי כתובת או מספר" autocomplete="off" enterkeyhint="search">
     <div class="picked" id="qPicked"></div>
     <div class="qlist" id="qList" role="listbox" aria-label="הצעות פתוחות"></div>
@@ -199,7 +207,23 @@ details.sup summary{cursor:pointer;font-weight:700;padding:6px 0}
       <button type="button" class="btn primary" id="btnShare">שתף / שלח</button>
       <button type="button" class="btn" id="btnDl">הורד לטלפון</button>
     </div>
+    <p class="small" id="driveHint" style="display:none;margin:8px 0 0">לשמירה בתיקיית המחשב: לחץ "שתף / שלח", בחר Google Drive ואת התיקייה המסונכרנת. לשליחה לספק בחר WhatsApp או מייל.</p>
     <div class="msg" id="msgPdf" role="status"></div>
+  </section>
+
+  <!-- 5. History -->
+  <section class="card" aria-labelledby="h5">
+    <h2 id="h5"><span class="n">5</span> הזמנות שהופקו</h2>
+    <input type="text" id="hSearch" placeholder="חיפוש בהיסטוריה (כתובת, מספר, ספק)" autocomplete="off">
+    <div id="hList"></div>
+    <div class="btns"><button type="button" class="btn sm" id="btnCsv">ייצוא לטבלה (CSV)</button></div>
+    <p class="small" id="hInfo"></p>
+    <details class="sup" style="margin-top:10px">
+      <summary>תיקיית Drive של ההזמנות</summary>
+      <label for="dLink">קישור לתיקייה (נשמר בטלפון בלבד)</label>
+      <input type="url" id="dLink" placeholder="https://drive.google.com/drive/folders/..." dir="ltr" autocomplete="off">
+      <div class="btns"><button type="button" class="btn" id="btnDrive">פתח את התיקייה ב-Drive</button></div>
+    </details>
   </section>
 
 </main>
@@ -658,8 +682,8 @@ $('#btnPdf').addEventListener('click', async () => {
   btn.disabled = true; btn.textContent = 'מפיק...'; hideMsg(msg); $('#pdfActions').style.display='none';
   try{
     pdfFile = await buildPDF();
-    state.lastQuote = state.quote; save();
-    $('#pdfActions').style.display = 'flex';
+    state.lastQuote = state.quote; save(); hAdd(pdfFile);
+    $('#pdfActions').style.display = 'flex'; $('#driveHint').style.display = 'block';
     const extra = miss.length ? '\n' + miss.join('\n') : '';
     showMsg(msg, `הקובץ מוכן: ${pdfFile.name}${extra}`, 'ok');
   }catch(e){
@@ -669,14 +693,14 @@ $('#btnPdf').addEventListener('click', async () => {
 $('#btnShare').addEventListener('click', async () => {
   if(!pdfFile) return;
   try{
-    if(navigator.canShare && navigator.canShare({files:[pdfFile]})){ await navigator.share({files:[pdfFile], title:pdfFile.name}); return; }
+    if(navigator.canShare && navigator.canShare({files:[pdfFile]})){ await navigator.share({files:[pdfFile], title:pdfFile.name}); hMark('share'); return; }
   }catch(e){ if(e && e.name==='AbortError') return; }
   $('#btnDl').click();
 });
 $('#btnDl').addEventListener('click', () => {
   if(!pdfFile) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(pdfFile); a.download = pdfFile.name;
-  document.body.appendChild(a); a.click(); a.remove();
+  document.body.appendChild(a); a.click(); a.remove(); hMark('save');
 });
 
 /* ---------- open quotes picker (quotes.json) ---------- */
@@ -685,7 +709,9 @@ function qAddr(q){ return q.s + (q.c ? ', ' + q.c : ''); }
 function renderQuotes(){
   const list = $('#qList'), term = $('#qSearch').value.trim();
   const t = term.replace(/[\s,]+/g,' ').toLowerCase();
-  const rows = QUOTES.filter(q => !t || q.n.startsWith(t) || (qAddr(q)+' '+q.n).toLowerCase().includes(t));
+  if(!t){ list.innerHTML = ''; list.style.display = 'none'; return; }
+  list.style.display = '';
+  const rows = QUOTES.filter(q => q.n.startsWith(t) || (qAddr(q)+' '+q.n).toLowerCase().includes(t)).slice(0,12);
   if(!QUOTES.length){ list.innerHTML = '<div class="qempty">רשימת ההצעות לא נטענה. אפשר להקליד את הפרטים ידנית.</div>'; return; }
   if(!rows.length){ list.innerHTML = '<div class="qempty">לא נמצאה הצעה פתוחה. אפשר להקליד את הפרטים ידנית למטה.</div>'; return; }
   list.innerHTML = rows.map(q => `<button type="button" class="qrow${String(state.quote)===q.n?' sel':''}" data-q="${esc(q.n)}" role="option">
@@ -710,22 +736,96 @@ async function loadQuotes(){
     const j = await r.json();
     QUOTES = Array.isArray(j.quotes) ? j.quotes : [];
     const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(j.asOf||'');
-    $('#qInfo').textContent = `${QUOTES.length} הצעות פתוחות עם כתובת` + (d ? ` · מעודכן ל-${d[3]}/${d[2]}/${d[1]}` : '');
+    $('#qInfo').textContent = `הקלד כתובת או מספר הצעה לחיפוש (${QUOTES.length} הצעות פתוחות)` + (d ? ` · מעודכן ל-${d[3]}/${d[2]}/${d[1]}` : '');
   }catch(e){ QUOTES = []; }
   renderQuotes(); showPicked();
 }
+
+
+/* ---------- history of produced orders ---------- */
+const HKEY = 'pachim-hist-v1';
+let HIST = [];
+let curHist = null;   // id of the history entry that belongs to the current PDF
+function hLoad(){ try{ HIST = JSON.parse(localStorage.getItem(HKEY)||'[]'); if(!Array.isArray(HIST)) HIST=[]; }catch(e){ HIST=[]; } }
+function hSave(){ try{ localStorage.setItem(HKEY, JSON.stringify(HIST.slice(0,300))); }catch(e){} }
+function itemSummary(it){
+  const q = num(it.qty)>1 ? ` × ${fmtN(num(it.qty))}` : '';
+  const t = num(it.thickness)>0 ? ` · עובי ${fmtN(num(it.thickness))}` : '';
+  if(it.shape==='prof') return `פרופיל כפוף ${fmtN(num(it.base))} / שיפוע ${fmtN(num(it.slope))} / דופן ${fmtN(num(it.flange))} · L ${fmtN(num(it.length))}${t}${q}`;
+  if(it.shape==='trap') return `טרפז ${fmtN(num(it.bottom))} / ${fmtN(num(it.leftHeight))} / ${fmtN(num(it.rightHeight))}${t}${q}`;
+  return `מלבן ${fmtN(num(it.length))}×${fmtN(num(it.height))}${t}${q}`;
+}
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmtDT(ts){ const d = new Date(ts); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function hAdd(file){
+  const ts = Date.now();
+  // replace an earlier, not-yet-sent entry for the same quote
+  HIST = HIST.filter(h => !(String(h.quote)===String(state.quote) && !h.sentAt));
+  const e = { id: ts, ts, quote: String(state.quote), street: state.street, city: state.city, delivery: state.delivery,
+    supplier: state.supplier.name, supplierPhone: state.supplier.phone, supplierAddr: state.supplier.addr,
+    items: state.items.filter(itemValid).map(itemSummary), file: file.name, snap: JSON.parse(JSON.stringify(state)) };
+  HIST.unshift(e); hSave(); curHist = e.id; renderHist();
+}
+function hMark(kind){
+  const e = HIST.find(h => h.id === curHist); if(!e) return;
+  if(kind==='share') e.sentAt = Date.now(); else e.savedAt = Date.now();
+  hSave(); renderHist();
+}
+function renderHist(){
+  const host = $('#hList'), t = $('#hSearch').value.trim().toLowerCase();
+  const rows = HIST.filter(h => !t || (h.quote+' '+h.street+' '+h.city+' '+h.supplier).toLowerCase().includes(t));
+  $('#hInfo').textContent = HIST.length ? `${HIST.length} הזמנות נשמרו בטלפון הזה.` : 'עוד לא הופקו הזמנות. אחרי הפקת PDF היא תופיע כאן.';
+  host.innerHTML = rows.map(h => {
+    const status = h.sentAt ? `<span class="hs sent">שותף ${esc(fmtDT(h.sentAt))}</span>` : h.savedAt ? `<span class="hs">הורד ${esc(fmtDT(h.savedAt))}</span>` : `<span class="hs">הופק, לא נשלח</span>`;
+    return `<div class="hrow"><b>הצעה ${esc(h.quote)} · ${esc(h.street)}${h.city?', '+esc(h.city):''}</b>
+      <div class="hm">נשלח אל: ${esc(h.supplier||'—')}${h.supplierPhone?' · <span dir="ltr">'+esc(h.supplierPhone)+'</span>':''}</div>
+      <div class="hm">הופק ${esc(fmtDT(h.ts))} · מועד אספקה ${esc(fmtDate(h.delivery)||'—')}</div>
+      <div class="hm">${(h.items||[]).map(esc).join('<br>')}</div>
+      <div style="margin-top:6px">${status}</div>
+      <div class="hb"><button type="button" class="btn sm" data-reopen="${h.id}">פתח שוב</button><button type="button" class="btn danger sm" data-hdel="${h.id}">מחק</button></div></div>`;
+  }).join('');
+}
+$('#hSearch').addEventListener('input', renderHist);
+try{ $('#dLink').value = localStorage.getItem('pachim-drive') || ''; }catch(e){}
+$('#dLink').addEventListener('input', () => { try{ localStorage.setItem('pachim-drive', $('#dLink').value.trim()); }catch(e){} });
+$('#btnDrive').addEventListener('click', () => {
+  const u = $('#dLink').value.trim();
+  if(/^https:\/\/drive\.google\.com\//.test(u)) window.open(u, '_blank', 'noopener');
+  else showMsg($('#msgPdf'), 'הדבק קישור תקין לתיקיית Drive בסעיף 5.', 'err');
+});
+$('#hList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.hdel){ if(!confirm('למחוק את ההזמנה מההיסטוריה?')) return; HIST = HIST.filter(h => String(h.id)!==b.dataset.hdel); hSave(); renderHist(); return; }
+  if(b.dataset.reopen){
+    const h = HIST.find(x => String(x.id)===b.dataset.reopen); if(!h || !h.snap) return;
+    state = Object.assign({}, h.snap); state.supplier = Object.assign({...DEFAULT_SUPPLIER}, h.snap.supplier||{});
+    pdfFile = null; curHist = null; $('#pdfActions').style.display='none'; hideMsg($('#msgPdf'));
+    syncInputs(); renderItems(); save(); renderPreview(); showPicked(); renderQuotes();
+    ['sName','sAddr','sPhone','sGreet','sSign'].forEach(id => {}); 
+    $('#sName').value=state.supplier.name; $('#sAddr').value=state.supplier.addr; $('#sPhone').value=state.supplier.phone; $('#sGreet').value=state.supplier.greet; $('#sSign').value=state.supplier.sign;
+    document.getElementById('h2').scrollIntoView({behavior:'smooth'});
+  }
+});
+$('#btnCsv').addEventListener('click', () => {
+  if(!HIST.length) return;
+  const q = v => '"' + String(v??'').replace(/"/g,'""') + '"';
+  const head = ['הופק','הצעה','רחוב','עיר','מועד אספקה','ספק','טלפון ספק','פריטים','שותף','הורד'];
+  const lines = [head.map(q).join(',')].concat(HIST.map(h => [fmtDT(h.ts),h.quote,h.street,h.city,fmtDate(h.delivery),h.supplier,h.supplierPhone,(h.items||[]).join(' | '),h.sentAt?fmtDT(h.sentAt):'',h.savedAt?fmtDT(h.savedAt):''].map(q).join(',')));
+  const blob = new Blob(['﻿'+lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'הזמנות פחים - היסטוריה.csv'; document.body.appendChild(a); a.click(); a.remove();
+});
 
 /* ---------- new order ---------- */
 $('#btnNew').addEventListener('click', () => {
   if(!confirm('להתחיל הזמנה חדשה? הנתונים הנוכחיים יימחקו (פרטי הספק יישמרו).')) return;
   state = { quote: '', street:'', city:'', delivery:'', items:[newItem('rect')], supplier: state.supplier, lastQuote: state.lastQuote };
-  photo = null; pdfFile = null; $('#shot').classList.remove('show'); $('#pasteBox').value=''; $('#pdfActions').style.display='none';
+  photo = null; pdfFile = null; $('#shot').classList.remove('show'); $('#pasteBox').value=''; $('#pdfActions').style.display='none'; $('#driveHint').style.display='none';
   hideMsg($('#msgCam')); hideMsg($('#msgPdf'));
   syncInputs(); renderItems(); save(); renderPreview(); $('#qSearch').value=''; renderQuotes(); showPicked(); window.scrollTo({top:0,behavior:'smooth'});
 });
 
 /* ---------- start ---------- */
-load(); bindAll(); renderItems(); renderPreview(); loadQuotes();
+load(); hLoad(); bindAll(); renderItems(); renderPreview(); loadQuotes(); renderHist();
 if('serviceWorker' in navigator && /^https?:/.test(location.protocol)){
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
