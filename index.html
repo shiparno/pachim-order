@@ -71,7 +71,7 @@ textarea{min-height:96px;resize:vertical;font-family:ui-monospace,Menlo,Consolas
 .msg.err{background:#fdecec;color:#8a1c1c;border:1px solid #f3c4c4}
 .msg.ok{background:var(--green-l);color:var(--green-d);border:1px solid #bfe2c9}
 .msg.info{background:#eef4fb;color:#1f3d63;border:1px solid #cfe0f2}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1.5px solid #cfd8d3;border-radius:12px;overflow:hidden}
+.seg{display:grid;grid-template-columns:repeat(2,1fr);border:1.5px solid #cfd8d3;border-radius:12px;overflow:hidden}
 .seg button{border:0;background:#fff;min-height:44px;font-weight:600;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--green);color:#fff}
 .item{border:1.5px solid var(--line);border-radius:16px;padding:12px;margin-top:12px;background:#fafcfb}
@@ -270,7 +270,9 @@ const DEFAULT_SUPPLIER = {
   greet: 'עופר',
   sign: 'סינאי חיים'
 };
-const newItem = (shape) => shape === 'prof'
+const newItem = (shape) => shape === 'plate'
+  ? { shape:'plate', width:'', height:'', thickness:3, qty:1, notches:[] }
+  : shape === 'prof'
   ? { shape:'prof', base:'', slope:'', flange:'', length:'', thickness:3, qty:1 }
   : shape === 'trap'
   ? { shape:'trap', bottom:'', leftHeight:'', rightHeight:'', thickness:4, qty:1 }
@@ -312,9 +314,77 @@ function load(){
 
 /* ---------- validation ---------- */
 function itemValid(it){
+  if(it.shape==='plate') return num(it.width)>0 && num(it.height)>0;
   if(it.shape==='prof') return num(it.base)>0 && num(it.flange)>0 && num(it.length)>0;
   if(it.shape==='trap') return num(it.bottom)>0 && num(it.leftHeight)>0 && num(it.rightHeight)>0;
   return num(it.length)>0 && num(it.height)>0;
+}
+
+
+/* ---------- plate with notches (geometry helpers) ---------- */
+function plateNotches(it, onlyValid){
+  const W=num(it.width), H=num(it.height), out=[];
+  (it.notches||[]).forEach((n,idx) => {
+    const w=num(n.w), d=num(n.d), off=num(n.off);
+    if(!(w>0 && d>0)) return;
+    let r;
+    switch(n.pos){
+      case 'tl': r={x0:0,x1:w,y0:H-d,y1:H}; break;
+      case 'tr': r={x0:W-w,x1:W,y0:H-d,y1:H}; break;
+      case 'bl': r={x0:0,x1:w,y0:0,y1:d}; break;
+      case 'br': r={x0:W-w,x1:W,y0:0,y1:d}; break;
+      case 'top': r={x0:off,x1:off+w,y0:H-d,y1:H}; break;
+      case 'left': r={x0:0,x1:d,y0:off,y1:off+w}; break;
+      case 'right': r={x0:W-d,x1:W,y0:off,y1:off+w}; break;
+      default: r={x0:off,x1:off+w,y0:0,y1:d};   // bottom
+    }
+    r.pos = n.pos||'bottom'; r.w=w; r.d=d; r.idx=idx; out.push(r);
+  });
+  return out;
+}
+function plateOutline(W,H,ns){
+  const xs=[...new Set([0,W,...ns.flatMap(n=>[n.x0,n.x1])])].sort((a,b)=>a-b);
+  const ys=[...new Set([0,H,...ns.flatMap(n=>[n.y0,n.y1])])].sort((a,b)=>a-b);
+  const inside=(i,j)=>{
+    if(i<0||j<0||i>=xs.length-1||j>=ys.length-1) return false;
+    const cx=(xs[i]+xs[i+1])/2, cy=(ys[j]+ys[j+1])/2;
+    if(cx<0||cx>W||cy<0||cy>H) return false;
+    return !ns.some(n => cx>n.x0 && cx<n.x1 && cy>n.y0 && cy<n.y1);
+  };
+  const edges=new Map(), key=(x,y)=>x+','+y;
+  const add=(a,b)=>{ const k=key(a[0],a[1]); if(!edges.has(k)) edges.set(k,[]); edges.get(k).push(b); };
+  for(let i=0;i<xs.length-1;i++) for(let j=0;j<ys.length-1;j++){
+    if(!inside(i,j)) continue;
+    if(!inside(i,j-1)) add([xs[i],ys[j]],[xs[i+1],ys[j]]);
+    if(!inside(i+1,j)) add([xs[i+1],ys[j]],[xs[i+1],ys[j+1]]);
+    if(!inside(i,j+1)) add([xs[i+1],ys[j+1]],[xs[i],ys[j+1]]);
+    if(!inside(i-1,j)) add([xs[i],ys[j+1]],[xs[i],ys[j]]);
+  }
+  const loops=[];
+  while(edges.size){
+    const k0=edges.keys().next().value; const [sx,sy]=k0.split(',').map(Number);
+    let cur=[sx,sy]; const pts=[cur];
+    for(let guard=0; guard<500; guard++){
+      const k=key(cur[0],cur[1]); const arr=edges.get(k); if(!arr||!arr.length) break;
+      const nx=arr.shift(); if(!arr.length) edges.delete(k);
+      cur=nx; if(cur[0]===sx && cur[1]===sy) break; pts.push(cur);
+    }
+    const simp=pts.filter((p,i)=>{ const a=pts[(i+pts.length-1)%pts.length], b=pts[(i+1)%pts.length];
+      return !((a[0]===p[0]&&p[0]===b[0])||(a[1]===p[1]&&p[1]===b[1])); });
+    loops.push(simp.length>=3 ? simp : pts);
+  }
+  return loops;
+}
+function plateChain(W,H,ns,side){
+  // breakpoints along one edge of the plate (top/bottom use x, left/right use y)
+  const set=new Set(side==='top'||side==='bottom' ? [0,W] : [0,H]);
+  ns.forEach(n => {
+    if(side==='top' && n.y1===H){ set.add(n.x0); set.add(n.x1); }
+    if(side==='bottom' && n.y0===0){ set.add(n.x0); set.add(n.x1); }
+    if(side==='left' && n.x0===0){ set.add(n.y0); set.add(n.y1); }
+    if(side==='right' && n.x1===W){ set.add(n.y0); set.add(n.y1); }
+  });
+  return [...set].filter(v=>v>=0).sort((a,b)=>a-b);
 }
 
 /* ---------- drawing (SVG) ---------- */
@@ -328,7 +398,7 @@ function drawing(items){
   const rows = []; let pend = null;
   valid.forEach((it, i) => {
     it._n = i+1;
-    const full = it.shape==='prof' || (it.shape==='rect' && num(it.length)/num(it.height) >= 5);
+    const full = it.shape==='plate' || it.shape==='prof' || (it.shape==='rect' && num(it.length)/num(it.height) >= 5);
     if(full){ if(pend){ rows.push([pend]); pend=null; } rows.push([it,'full']); }
     else if(pend){ rows.push([pend,it]); pend=null; }
     else pend = it;
@@ -336,10 +406,14 @@ function drawing(items){
   if(pend) rows.push([pend]);
 
   const geom = (it, cellW) => {
-    const lines = (num(it.qty)>1 ? 1 : 0) + (it.shape==='prof' ? 1 : 0);
+    const lines = (num(it.qty)>1 ? 1 : 0) + (it.shape==='prof' || it.shape==='plate' ? 1 : 0);
     const headerH = 60 + lines*44;
     let g = {headerH};
-    if(it.shape==='prof'){
+    if(it.shape==='plate'){
+      const padL=96, padR=96, padT=70, padB=96, aw=cellW-padL-padR, ah=250;
+      const s=Math.min(aw/num(it.width), ah/num(it.height), 0.7);
+      Object.assign(g,{padL,padR,padT,padB,aw,s,sw:num(it.width)*s,sh:num(it.height)*s});
+    } else if(it.shape==='prof'){
       const padL=130, padR=130, padT=24, padB=84, aw=cellW-padL-padR, ah=230;
       const b=num(it.base), sl=num(it.slope), f=num(it.flange), dd=sl/Math.SQRT2;
       const Wp=b+2*dd, Hp=f+dd;
@@ -387,10 +461,35 @@ function drawing(items){
              (num(it.thickness)>0 ? `<tspan fill="${col.dim}"> · </tspan><tspan>עובי ${fmtN(num(it.thickness))} ${esc(MM)}</tspan>` : '')+`</text>`;
       let hy = 42;
       if(it.shape==='prof'){ hy += 44; out += `<text x="${cR}" y="${y+hy}" class="t" font-size="36" font-weight="700" direction="rtl" text-anchor="start">אורך L = ${fmtN(num(it.length))} ${esc(MM)}</text>`; }
+      if(it.shape==='plate'){ hy += 44; out += `<text x="${cR}" y="${y+hy}" class="t" font-size="30" fill="${col.dim}" direction="rtl" text-anchor="start">משטח עם חיתוכים · כל המידות במ"מ</text>`; }
       if(num(it.qty)>1) out += `<text x="${cR}" y="${y+hy+48}" class="t" font-size="36" font-weight="700" direction="rtl" text-anchor="start">כמות: ${fmtN(num(it.qty))} יח'</text>`;
       const x0 = cL + g.padL + (g.aw - g.sw)/2;
       const top = y + g.headerH + g.padT;
-      if(it.shape==='prof'){
+      if(it.shape==='plate'){
+        const W=num(it.width), H=num(it.height), sc=g.s, ns=plateNotches(it);
+        const X=v=>x0+v*sc, Y=v=>top+g.sh-v*sc, lab=v=>fmtN(v);
+        plateOutline(W,H,ns).forEach(l => { out += `<polygon points="${l.map(q=>X(q[0])+','+Y(q[1])).join(' ')}" class="sh"/>`; });
+        const chainH=(side)=>{
+          const bp=plateChain(W,H,ns,side), yy = side==='top' ? Y(H)-34 : Y(0)+34;
+          bp.forEach(v => { out += E(X(v), side==='top'?Y(H):Y(0), X(v), side==='top'?yy-8:yy+8); });
+          for(let k=0;k<bp.length-1;k++) out += dimH(X(bp[k]),X(bp[k+1]),yy,lab(bp[k+1]-bp[k]),side==='bottom');
+        };
+        const chainV=(side)=>{
+          const bp=plateChain(W,H,ns,side), xx = side==='left' ? X(0)-34 : X(W)+34;
+          bp.forEach(v => { out += E(side==='left'?X(0):X(W), Y(v), side==='left'?xx-8:xx+8, Y(v)); });
+          for(let k=0;k<bp.length-1;k++) out += dimV(xx,Y(bp[k+1]),Y(bp[k]),lab(bp[k+1]-bp[k]),side==='left'?-1:1);
+        };
+        chainH('top'); chainV('left');
+        if(plateChain(W,H,ns,'bottom').length>2) chainH('bottom');
+        if(plateChain(W,H,ns,'right').length>2) chainV('right');
+        // depth of notches that sit in the middle of an edge (corner notches are covered by the chains)
+        ns.forEach(n => {
+          if(n.pos==='bottom') out += dimV(X((n.x0+n.x1)/2),Y(n.y1),Y(0),lab(n.d),1);
+          if(n.pos==='top') out += dimV(X((n.x0+n.x1)/2),Y(H),Y(n.y0),lab(n.d),1);
+          if(n.pos==='left') out += dimH(X(0),X(n.x1),Y((n.y0+n.y1)/2),lab(n.d),false);
+          if(n.pos==='right') out += dimH(X(n.x0),X(W),Y((n.y0+n.y1)/2),lab(n.d),false);
+        });
+      } else if(it.shape==='prof'){
         const b=num(it.base), sl=num(it.slope), f=num(it.flange), sc=g.s, dd=sl/Math.SQRT2*sc, fh=f*sc, bw=b*sc;
         const yb = top + g.sh, yf = yb - dd;                // yb = bottom web line, yf = flange bottom
         const xl=x0, xa=x0+dd, xb=x0+dd+bw, xr=x0+2*dd+bw;
@@ -496,7 +595,14 @@ function field(id, label, val, extra){
 function renderItems(){
   const host = $('#items');
   host.innerHTML = state.items.map((it, i) => {
-    const dims = it.shape==='prof'
+    const POS = {tr:'פינה ימין-עליון',tl:'פינה שמאל-עליון',br:'פינה ימין-תחתון',bl:'פינה שמאל-תחתון',top:'קצה עליון',bottom:'קצה תחתון',left:'קצה שמאל',right:'קצה ימין'};
+    const plateDims = () => `<div class="row">${field(`i${i}W`,'רוחב כולל',it.width,`data-i="${i}" data-k="width"`)}${field(`i${i}H2`,'גובה כולל',it.height,`data-i="${i}" data-k="height"`)}</div>`+
+      (it.notches||[]).map((n,k) => `<div class="item" style="background:#fff"><div class="item-h"><b>חיתוך ${k+1}</b><button type="button" class="btn danger sm" data-delnotch="${i}:${k}">הסר</button></div>
+        <label>מיקום</label><select data-i="${i}" data-n="${k}" data-k="pos">${Object.entries(POS).map(([v,t])=>`<option value="${v}"${n.pos===v?' selected':''}>${t}</option>`).join('')}</select>
+        <div class="row3">${field(`i${i}n${k}w`,/^(left|right)$/.test(n.pos)?'אורך לאורך הקצה':'רוחב',n.w,`data-i="${i}" data-n="${k}" data-k="w"`)}${field(`i${i}n${k}d`,'עומק',n.d,`data-i="${i}" data-n="${k}" data-k="d"`)}${/^(top|bottom|left|right)$/.test(n.pos)?field(`i${i}n${k}o`,/^(left|right)$/.test(n.pos)?'מרחק מלמטה':'מרחק משמאל',n.off,`data-i="${i}" data-n="${k}" data-k="off"`):'<div></div>'}</div></div>`).join('')+
+      `<div class="btns"><button type="button" class="btn sm" data-addnotch="${i}">+ הוסף חיתוך (פינה או חריץ)</button></div>`;
+    const dims = it.shape==='plate' ? plateDims()
+      : it.shape==='prof'
       ? `<div class="row3">${field(`i${i}pb`,'בסיס תחתון',it.base,`data-i="${i}" data-k="base"`)}${field(`i${i}ps`,'שיפוע 45°',it.slope,`data-i="${i}" data-k="slope"`)}${field(`i${i}pf`,'דופן',it.flange,`data-i="${i}" data-k="flange"`)}</div><div class="row">${field(`i${i}pL`,'אורך L',it.length,`data-i="${i}" data-k="length"`)}<div></div></div>`
       : it.shape==='trap'
       ? `<div class="row3">${field(`i${i}b`,'רוחב תחתון',it.bottom,`data-i="${i}" data-k="bottom"`)}${field(`i${i}l`,'גובה שמאל',it.leftHeight,`data-i="${i}" data-k="leftHeight"`)}${field(`i${i}r`,'גובה ימין',it.rightHeight,`data-i="${i}" data-k="rightHeight"`)}</div>`
@@ -507,6 +613,7 @@ function renderItems(){
         <button type="button" data-shape="${i}:rect" aria-pressed="${it.shape==='rect'}">מלבן</button>
         <button type="button" data-shape="${i}:trap" aria-pressed="${it.shape==='trap'}">טרפז</button>
         <button type="button" data-shape="${i}:prof" aria-pressed="${it.shape==='prof'}">פרופיל כפוף</button>
+        <button type="button" data-shape="${i}:plate" aria-pressed="${it.shape==='plate'}">משטח עם חיתוכים</button>
       </div>
       ${dims}
       <div class="row">${field(`i${i}t`,'עובי',it.thickness,`data-i="${i}" data-k="thickness"`)}${field(`i${i}q`,'כמות (יח\')',it.qty,`data-i="${i}" data-k="qty"`)}</div>
@@ -515,11 +622,16 @@ function renderItems(){
 }
 $('#items').addEventListener('input', e => {
   const t = e.target; if(!t.dataset || t.dataset.k===undefined) return;
-  state.items[+t.dataset.i][t.dataset.k] = t.value;
+  const it = state.items[+t.dataset.i];
+  if(t.dataset.n !== undefined){ it.notches[+t.dataset.n][t.dataset.k] = t.value; if(t.tagName==='SELECT'){ renderItems(); } }
+  else it[t.dataset.k] = t.value;
   save(); schedulePreview();
 });
+$('#items').addEventListener('change', e => { const t=e.target; if(t.tagName==='SELECT' && t.dataset.n!==undefined){ state.items[+t.dataset.i].notches[+t.dataset.n].pos = t.value; renderItems(); save(); schedulePreview(); } });
 $('#items').addEventListener('click', e => {
   const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.addnotch !== undefined){ const it=state.items[+b.dataset.addnotch]; it.notches=it.notches||[]; it.notches.push({pos:'tr',w:'',d:'',off:''}); renderItems(); save(); schedulePreview(); return; }
+  if(b.dataset.delnotch !== undefined){ const [i,k]=b.dataset.delnotch.split(':').map(Number); state.items[i].notches.splice(k,1); renderItems(); save(); schedulePreview(); return; }
   if(b.dataset.del !== undefined){ state.items.splice(+b.dataset.del,1); renderItems(); save(); schedulePreview(); }
   if(b.dataset.shape){
     const [i, shape] = b.dataset.shape.split(':');
@@ -563,7 +675,8 @@ function syncInputs(){
 const PROMPT = [
   'זה פתק כתוב ביד של הזמנת פחים. קרא ממנו את הפרטים והחזר רק בלוק JSON בפורמט הבא',
   '(כל המידות במ"מ, תאריך בפורמט YYYY-MM-DD, "rect" = מלבן, "trap" = טרפז,',
-  '"prof" = פרופיל כפוף בצורת ארגז פתוח: base = בסיס תחתון, slope = אורך כל קטע אלכסוני 45°, flange = גובה כל דופן אנכית, length = אורך L):',
+  '"prof" = פרופיל כפוף בצורת ארגז פתוח: base = בסיס תחתון, slope = אורך כל קטע אלכסוני 45°, flange = גובה כל דופן אנכית, length = אורך L,',
+  '"plate" = משטח מלבני כולל עם חיתוכים מלבניים בפינות או בקצוות: width/height = המידות הכוללות, notches = רשימת חיתוכים: pos = tl/tr/bl/br לפינה (שמאל/ימין, עליון/תחתון) או top/bottom/left/right לחריץ בקצה, w = רוחב החיתוך לאורך הקצה, d = עומק לתוך המשטח, off = מרחק החריץ מהפינה השמאלית (או התחתונה בקצה שמאל/ימין)):',
   '{',
   '  "deliveryDate": "",',
   '  "quoteNumber": "",',
@@ -572,7 +685,8 @@ const PROMPT = [
   '  "items": [',
   '    { "shape": "rect", "length": 0, "height": 0, "thickness": 0, "qty": 1 },',
   '    { "shape": "trap", "bottom": 0, "leftHeight": 0, "rightHeight": 0, "thickness": 0, "qty": 1 },',
-  '    { "shape": "prof", "base": 0, "slope": 0, "flange": 0, "length": 0, "thickness": 0, "qty": 1 }',
+  '    { "shape": "prof", "base": 0, "slope": 0, "flange": 0, "length": 0, "thickness": 0, "qty": 1 },',
+  '    { "shape": "plate", "width": 0, "height": 0, "thickness": 0, "qty": 1, "notches": [ { "pos": "tr", "w": 0, "d": 0 }, { "pos": "bottom", "off": 0, "w": 0, "d": 0 } ] }',
   '  ]',
   '}',
   'חשוב: אל תשאל שאלות ואל תעצור. החזר תמיד JSON מלא. אם לא סומנה זווית בפרופיל - הנח 45°. אם לא כתוב חומר או אם המידות פנימיות/חיצוניות - התעלם מכך, הם לא נדרשים.',
@@ -632,7 +746,7 @@ $('#btnSend').addEventListener('click', async () => {
   showMsg($('#msgCam'), 'השיתוף ישירות לא נתמך במכשיר הזה. התמונה נשמרה, וההנחיה הועתקה. פתח את Claude, צרף את התמונה והדבק את ההנחיה.', 'info');
 });
 
-function normShape(v){ v=String(v||''); return /prof|פרופיל|כפוף/i.test(v) ? 'prof' : /trap|טרפז/i.test(v) ? 'trap' : 'rect'; }
+function normShape(v){ v=String(v||''); if(/plate|פלטה|משטח|רצפה/i.test(v)) return 'plate'; return /prof|פרופיל|כפוף/i.test(v) ? 'prof' : /trap|טרפז/i.test(v) ? 'trap' : 'rect'; }
 function applyJSON(text){
   text = String(text||'').replace(/```(?:json)?/gi,'');
   const a = text.indexOf('{'), b = text.lastIndexOf('}');
@@ -642,7 +756,8 @@ function applyJSON(text){
     const shape = normShape(x.shape);
     const it = newItem(shape);
     it.thickness = x.thickness ?? 4; it.qty = x.qty ?? 1;
-    if(shape==='prof'){ it.base = x.base ?? x.bottom ?? ''; it.slope = x.slope ?? x.chamfer ?? ''; it.flange = x.flange ?? x.wall ?? ''; it.length = x.length ?? x.L ?? ''; if(x.thickness===undefined) it.thickness = 3; }
+    if(shape==='plate'){ it.width = x.width ?? x.length ?? ''; it.height = x.height ?? ''; it.notches = (Array.isArray(x.notches)?x.notches:[]).map(n => ({pos:/^(tl|tr|bl|br|top|bottom|left|right)$/.test(n.pos)?n.pos:'bottom', w:n.w ?? n.width ?? '', d:n.d ?? n.depth ?? '', off:n.off ?? n.offset ?? ''})); if(x.thickness===undefined) it.thickness = 3; }
+    else if(shape==='prof'){ it.base = x.base ?? x.bottom ?? ''; it.slope = x.slope ?? x.chamfer ?? ''; it.flange = x.flange ?? x.wall ?? ''; it.length = x.length ?? x.L ?? ''; if(x.thickness===undefined) it.thickness = 3; }
     else if(shape==='trap'){ it.bottom = x.bottom ?? x.width ?? ''; it.leftHeight = x.leftHeight ?? ''; it.rightHeight = x.rightHeight ?? ''; }
     else { it.length = x.length ?? x.width ?? ''; it.height = x.height ?? ''; }
     return it;
@@ -678,6 +793,7 @@ function missing(){
   if(!state.city.trim()) m.push('עיר');
   if(!state.delivery) m.push('מועד אספקה');
   if(!state.items.some(itemValid)) m.push('מידות של פריט אחד לפחות');
+  state.items.forEach((it,i) => { if(it.shape==='plate') (it.notches||[]).forEach((n,k) => { if(!(num(n.w)>0 && num(n.d)>0)) m.push(`מידות חסרות בפריט ${i+1}, חיתוך ${k+1} (הוא לא יופיע בשרטוט)`); }); });
   state.items.forEach((it,i) => { if(!itemValid(it) && state.items.some(itemValid)) m.push(`מידות חסרות בפריט ${i+1} (הוא לא יופיע בשרטוט)`); });
   return m;
 }
@@ -778,6 +894,7 @@ function hSave(){ try{ localStorage.setItem(HKEY, JSON.stringify(HIST.slice(0,30
 function itemSummary(it){
   const q = num(it.qty)>1 ? ` × ${fmtN(num(it.qty))}` : '';
   const t = num(it.thickness)>0 ? ` · עובי ${fmtN(num(it.thickness))}` : '';
+  if(it.shape==='plate') return `משטח ${fmtN(num(it.width))}×${fmtN(num(it.height))}` + ((it.notches||[]).length ? ` · ${(it.notches||[]).length} חיתוכים` : '') + t + q;
   if(it.shape==='prof') return `פרופיל כפוף ${fmtN(num(it.base))} / שיפוע ${fmtN(num(it.slope))} / דופן ${fmtN(num(it.flange))} · L ${fmtN(num(it.length))}${t}${q}`;
   if(it.shape==='trap') return `טרפז ${fmtN(num(it.bottom))} / ${fmtN(num(it.leftHeight))} / ${fmtN(num(it.rightHeight))}${t}${q}`;
   return `מלבן ${fmtN(num(it.length))}×${fmtN(num(it.height))}${t}${q}`;
