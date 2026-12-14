@@ -1,5 +1,5 @@
 // Service worker: שומר את האפליקציה במכשיר כדי שתיפתח גם בלי קליטה.
-const CACHE = 'pachim-v4';
+const CACHE = 'pachim-v5';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './quotes.json',
   './logo.png',
